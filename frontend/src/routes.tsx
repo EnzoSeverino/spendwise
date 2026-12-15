@@ -1,9 +1,13 @@
 import type { ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './auth/store'
+import AppLayout from './components/AppLayout'
+import Accounts from './pages/Accounts'
+import Categories from './pages/Categories'
 import DashboardPlaceholder from './pages/DashboardPlaceholder'
 import Login from './pages/Login'
 import Register from './pages/Register'
+import SectionPlaceholder from './pages/SectionPlaceholder'
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { status } = useAuth()
@@ -28,14 +32,13 @@ export function AppRoutes() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
-      <Route
-        path="/dashboard"
-        element={
-          <RequireAuth>
-            <DashboardPlaceholder />
-          </RequireAuth>
-        }
-      />
+      <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
+        <Route path="/dashboard" element={<DashboardPlaceholder />} />
+        <Route path="/accounts" element={<Accounts />} />
+        <Route path="/categories" element={<Categories />} />
+        <Route path="/transactions" element={<SectionPlaceholder title="Transacciones" />} />
+        <Route path="/budgets" element={<SectionPlaceholder title="Presupuestos" />} />
+      </Route>
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
   )

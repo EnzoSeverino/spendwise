@@ -1,0 +1,154 @@
+"""Accounts API (BR-04/05/08/10/11): per-user CRUD with computed balances."""
+
+import uuid
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, Response, status
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.db import get_session
+from app.core.errors import account_name_taken, account_not_found
+from app.core.security import get_current_user
+from app.models.account import Account
+from app.models.user import User
+from app.schemas.account import AccountIn, AccountOut, AccountUpdateIn
+from app.services.balances import current_balances
+
+router = APIRouter(prefix="/api/accounts", tags=["accounts"])
+
+
+async def _has_history(session: AsyncSession, account: Account) -> bool:
+    """BR-10 seam: change 04 asks the transactions table before deleting.
+
+    No movement data can exist yet, so every account is deletable today and the
+    archive branch below only becomes exercisable once transactions arrive.
+    """
+    return False
+
+
+async def _get_owned_account(
+    session: AsyncSession, user: User, account_id: uuid.UUID
+) -> Account:
+    account = await session.scalar(
+        select(Account).where(Account.id == account_id, Account.user_id == user.id)
+    )
+    if account is None:
+        # BR-05: unknown and foreign ids share the same 404, no leak.
+        raise account_not_found()
+    return account
+
+
+async def _ensure_name_free(
+    session: AsyncSession, user: User, name: str, *, exclude_id: uuid.UUID | None = None
+) -> None:
+    """BR-11 pre-check for the friendly 409 (the partial index is the backstop)."""
+    query = select(Account.id).where(
+        Account.user_id == user.id,
+        func.lower(Account.name) == name.lower(),
+        Account.is_active.is_(True),
+    )
+    if exclude_id is not None:
+        query = query.where(Account.id != exclude_id)
+    if await session.scalar(query) is not None:
+        raise account_name_taken()
+
+
+def _to_out(account: Account, current_balance: Decimal) -> AccountOut:
+    return AccountOut(
+        id=account.id,
+        name=account.name,
+        type=account.type,
+        icon_key=account.icon_key,
+        initial_balance=account.initial_balance,
+        current_balance=current_balance,
+        currency=account.currency,
+        is_active=account.is_active,
+    )
+
+
+async def _balance_of(session: AsyncSession, user: User, account: Account) -> Decimal:
+    balances = await current_balances(session, user.id)
+    return balances.get(account.id, account.initial_balance)
+
+
+@router.get("", response_model=list[AccountOut])
+async def list_accounts(
+    user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)
+) -> list[AccountOut]:
+    result = await session.scalars(
+        select(Account)
+        .where(Account.user_id == user.id, Account.is_active.is_(True))
+        .order_by(func.lower(Account.name))
+    )
+    accounts = result.all()
+    balances = await current_balances(session, user.id)
+    return [
+        _to_out(account, balances.get(account.id, account.initial_balance))
+        for account in accounts
+    ]
+
+
+@router.post("", response_model=AccountOut, status_code=status.HTTP_201_CREATED)
+async def create_account(
+    payload: AccountIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> AccountOut:
+    await _ensure_name_free(session, user, payload.name)
+    account = Account(
+        user_id=user.id,
+        name=payload.name,
+        type=payload.type,
+        icon_key=payload.icon_key,
+        initial_balance=payload.initial_balance,
+    )
+    session.add(account)
+    try:
+        await session.commit()
+    except IntegrityError:
+        # Race backstop: the partial unique index caught a concurrent create.
+        await session.rollback()
+        raise account_name_taken() from None
+    await session.refresh(account)
+    return _to_out(account, await _balance_of(session, user, account))
+
+
+@router.put("/{account_id}", response_model=AccountOut)
+async def update_account(
+    account_id: uuid.UUID,
+    payload: AccountUpdateIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> AccountOut:
+    account = await _get_owned_account(session, user, account_id)
+    await _ensure_name_free(session, user, payload.name, exclude_id=account.id)
+    account.name = payload.name
+    account.type = payload.type
+    account.icon_key = payload.icon_key
+    account.initial_balance = payload.initial_balance
+    try:
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        raise account_name_taken() from None
+    await session.refresh(account)
+    return _to_out(account, await _balance_of(session, user, account))
+
+
+@router.delete("/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_account(
+    account_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    account = await _get_owned_account(session, user, account_id)
+    if await _has_history(session, account):
+        # BR-10 archive branch: history stays intact; change 04 makes it
+        # exercisable and starts answering 200 with the archived account.
+        account.is_active = False
+    else:
+        await session.delete(account)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

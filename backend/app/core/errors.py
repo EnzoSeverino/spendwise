@@ -25,6 +25,42 @@ def email_already_registered() -> AppError:
     )
 
 
+def account_not_found() -> AppError:
+    # BR-05: also used for foreign ids, without revealing ownership.
+    return AppError(
+        status.HTTP_404_NOT_FOUND,
+        "ACCOUNT_NOT_FOUND",
+        "La cuenta no existe",
+    )
+
+
+def account_name_taken() -> AppError:
+    # BR-11: active account names are unique per user, case-insensitively.
+    return AppError(
+        status.HTTP_409_CONFLICT,
+        "ACCOUNT_NAME_TAKEN",
+        "Ya existe una cuenta activa con ese nombre",
+    )
+
+
+def category_not_found() -> AppError:
+    # BR-05: also used for foreign ids, without revealing ownership.
+    return AppError(
+        status.HTTP_404_NOT_FOUND,
+        "CATEGORY_NOT_FOUND",
+        "La categoría no existe",
+    )
+
+
+def category_name_taken() -> AppError:
+    # BR-15: active category names are unique per user and type, case-insensitively.
+    return AppError(
+        status.HTTP_409_CONFLICT,
+        "CATEGORY_NAME_TAKEN",
+        "Ya existe una categoría activa con ese nombre para ese tipo",
+    )
+
+
 def invalid_credentials() -> AppError:
     # US-04: generic message that never reveals whether the email exists.
     return AppError(
@@ -69,6 +105,10 @@ def register_error_handlers(app: FastAPI) -> None:
 
 __all__: list[str] = [
     "AppError",
+    "account_name_taken",
+    "account_not_found",
+    "category_name_taken",
+    "category_not_found",
     "demo_read_only",
     "email_already_registered",
     "error_envelope",

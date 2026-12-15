@@ -1,54 +1,16 @@
 """Live-DB integration tests for the auth API.
 
-Requires the Compose PostgreSQL (`docker compose up -d`); the tests fail fast
-with a clear message when it is not reachable.
+Requires the Compose PostgreSQL (`docker compose up -d`); the shared migration,
+truncate, and client fixtures live in ``tests/conftest.py``.
 """
 
-from collections.abc import AsyncIterator
-from pathlib import Path
+from decimal import Decimal
 
 import httpx
-import pytest
-import pytest_asyncio
-from alembic.config import Config
 from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
 
-from alembic import command
 from app.core.db import engine
-from app.main import create_app
 from app.services.demo_seed import DEMO_EMAIL, DEMO_FULL_NAME
-
-BACKEND_ROOT = Path(__file__).resolve().parents[1]
-
-
-@pytest.fixture(scope="session", autouse=True)
-def _apply_migrations() -> None:
-    config = Config(str(BACKEND_ROOT / "alembic.ini"))
-    command.upgrade(config, "head")
-
-
-@pytest_asyncio.fixture(autouse=True)
-async def _fresh_users_table() -> AsyncIterator[None]:
-    await engine.dispose()
-    try:
-        async with engine.begin() as conn:
-            await conn.execute(text("TRUNCATE TABLE users"))
-    except SQLAlchemyError as exc:
-        pytest.fail(
-            "The Compose PostgreSQL is required for the auth integration tests. "
-            "Start it with `docker compose up -d` and re-run.\n"
-            f"Underlying error: {exc}"
-        )
-    yield
-    await engine.dispose()
-
-
-@pytest_asyncio.fixture()
-async def client() -> AsyncIterator[httpx.AsyncClient]:
-    transport = httpx.ASGITransport(app=create_app())
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as test_client:
-        yield test_client
 
 
 async def register_user(
@@ -224,3 +186,137 @@ async def test_me_is_401_anonymous_and_for_garbage_tokens(client: httpx.AsyncCli
         "code": "UNAUTHORIZED",
         "message": "No autorizado",
     }
+
+
+# --- starter data seed (BR-13 / US-02) --------------------------------------
+
+
+async def test_register_seeds_the_default_categories_and_starter_account(
+    client: httpx.AsyncClient,
+) -> None:
+    response = await register_user(client)
+    assert response.status_code == 201
+    user_id = response.json()["user"]["id"]
+
+    async with engine.connect() as conn:
+        by_type = dict(
+            (
+                await conn.execute(
+                    text("SELECT type, count(*) FROM categories WHERE user_id = :u GROUP BY type"),
+                    {"u": user_id},
+                )
+            ).all()
+        )
+        active = (
+            await conn.execute(
+                text("SELECT count(*) FROM categories WHERE user_id = :u AND is_active"),
+                {"u": user_id},
+            )
+        ).scalar_one()
+        accounts = (
+            await conn.execute(
+                text(
+                    "SELECT name, type, icon_key, initial_balance, currency "
+                    "FROM accounts WHERE user_id = :u"
+                ),
+                {"u": user_id},
+            )
+        ).all()
+        foreign = (
+            await conn.execute(
+                text("SELECT count(*) FROM categories WHERE user_id <> :u"),
+                {"u": user_id},
+            )
+        ).scalar_one()
+
+    assert by_type == {"expense": 8, "income": 3}
+    assert active == 11
+    assert foreign == 0
+    assert [(n, t, i, b, c) for n, t, i, b, c in accounts] == [
+        ("Efectivo", "cash", "cash", Decimal("0.00"), "ARS"),
+    ]
+
+
+async def test_demo_seeds_the_representative_accounts_and_stays_idempotent(
+    client: httpx.AsyncClient,
+) -> None:
+    first = await client.post("/api/auth/demo")
+    assert first.status_code == 200
+    user_id = first.json()["user"]["id"]
+
+    async def counts() -> tuple[list[tuple], int]:
+        async with engine.connect() as conn:
+            accounts = (
+                await conn.execute(
+                    text(
+                        "SELECT name, type, icon_key, initial_balance "
+                        "FROM accounts WHERE user_id = :u ORDER BY name"
+                    ),
+                    {"u": user_id},
+                )
+            ).all()
+            categories = (
+                await conn.execute(
+                    text("SELECT count(*) FROM categories WHERE user_id = :u"),
+                    {"u": user_id},
+                )
+            ).scalar_one()
+        return accounts, categories
+
+    accounts, categories = await counts()
+    assert [(n, t, i, b) for n, t, i, b in accounts] == [
+        ("Banco Galicia", "bank", "galicia", Decimal("1075300.00")),
+        ("Efectivo", "cash", "cash", Decimal("85000.00")),
+        ("Mercado Pago", "wallet", "mercado_pago", Decimal("412500.00")),
+    ]
+    assert categories == 11
+
+    second = await client.post("/api/auth/demo")
+    assert second.status_code == 200
+    assert second.json()["user"]["id"] == user_id
+
+    accounts, categories = await counts()
+    assert len(accounts) == 3
+    assert categories == 11
+
+
+async def test_default_sets_are_independent_per_user(client: httpx.AsyncClient) -> None:
+    ana = (await register_user(client, email="ana@example.com")).json()["user"]["id"]
+    beto = (await register_user(client, email="beto@example.com")).json()["user"]["id"]
+
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE categories SET name = 'Renombrada' WHERE user_id = :u AND name = 'Salud'"),
+            {"u": ana},
+        )
+
+    async with engine.connect() as conn:
+        ana_names = (
+            await conn.execute(
+                text("SELECT name FROM categories WHERE user_id = :u ORDER BY name"),
+                {"u": ana},
+            )
+        ).scalars().all()
+        beto_names = (
+            await conn.execute(
+                text("SELECT name FROM categories WHERE user_id = :u ORDER BY name"),
+                {"u": beto},
+            )
+        ).scalars().all()
+        ana_accounts = (
+            await conn.execute(
+                text("SELECT name FROM accounts WHERE user_id = :u"),
+                {"u": ana},
+            )
+        ).scalars().all()
+        beto_accounts = (
+            await conn.execute(
+                text("SELECT name FROM accounts WHERE user_id = :u"),
+                {"u": beto},
+            )
+        ).scalars().all()
+
+    assert len(ana_names) == len(beto_names) == 11
+    assert "Renombrada" in ana_names and "Salud" not in ana_names
+    assert "Salud" in beto_names and "Renombrada" not in beto_names
+    assert ana_accounts == beto_accounts == ["Efectivo"]

@@ -1,0 +1,89 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { apiFetch } from './client'
+
+export type AccountType = 'cash' | 'bank' | 'wallet' | 'card'
+
+/** JSON shape of the API: amounts are two-decimal strings (design D2). */
+interface AccountPayload {
+  id: string
+  name: string
+  type: AccountType
+  icon_key: string
+  initial_balance: string
+  current_balance: string
+  currency: string
+  is_active: boolean
+}
+
+export interface Account {
+  id: string
+  name: string
+  type: AccountType
+  icon_key: string
+  initial_balance: number
+  current_balance: number
+  currency: string
+  is_active: boolean
+}
+
+export interface AccountInput {
+  name: string
+  type: AccountType
+  icon_key: string
+  /** Raw decimal string exactly as the user typed it (the API wants strings). */
+  initial_balance: string
+}
+
+function toAccount(payload: AccountPayload): Account {
+  return {
+    ...payload,
+    initial_balance: Number(payload.initial_balance),
+    current_balance: Number(payload.current_balance),
+  }
+}
+
+export const ACCOUNTS_KEY = ['accounts'] as const
+
+export function useAccounts() {
+  return useQuery({
+    queryKey: ACCOUNTS_KEY,
+    queryFn: async () => (await apiFetch<AccountPayload[]>('/accounts')).map(toAccount),
+  })
+}
+
+export function useCreateAccount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: AccountInput) =>
+      toAccount(
+        await apiFetch<AccountPayload>('/accounts', {
+          method: 'POST',
+          body: JSON.stringify(input),
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
+  })
+}
+
+export function useUpdateAccount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, input }: { id: string; input: AccountInput }) =>
+      toAccount(
+        await apiFetch<AccountPayload>(`/accounts/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify(input),
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
+  })
+}
+
+export function useDeleteAccount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<void>(`/accounts/${id}`, { method: 'DELETE' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
+  })
+}

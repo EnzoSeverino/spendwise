@@ -9,6 +9,7 @@ from app.core.errors import email_already_registered, invalid_credentials
 from app.models.user import User
 from app.schemas.user import LoginIn, RegisterIn, TokenEnvelope, UserOut
 from app.services.demo_seed import get_or_create_demo_user
+from app.services.user_seed import seed_starter_data
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -35,6 +36,10 @@ async def register(
     )
     session.add(user)
     try:
+        # D6: add → flush → seed → single commit is atomic; a failed email
+        # collision (or any seed constraint) leaves nothing persisted.
+        await session.flush()
+        await seed_starter_data(session, user)
         await session.commit()
     except IntegrityError:
         await session.rollback()
