@@ -1,0 +1,15 @@
+# Local AI runtime state
+.atl/
+
+# Environment
+.env
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
