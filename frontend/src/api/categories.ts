@@ -80,8 +80,14 @@ export function useUpdateCategory() {
 export function useDeleteCategory() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) =>
-      apiFetch<void>(`/categories/${id}`, { method: 'DELETE' }),
+    // D8: 204 deletes physically (null); 200 archives because of its movements
+    // and returns the archived category.
+    mutationFn: async (id: string): Promise<Category | null> => {
+      const payload = await apiFetch<CategoryPayload | undefined>(`/categories/${id}`, {
+        method: 'DELETE',
+      })
+      return payload !== undefined ? toCategory(payload) : null
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY }),
   })
 }

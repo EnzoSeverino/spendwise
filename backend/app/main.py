@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from app.core import security
 from app.core.config import settings
 from app.core.errors import error_envelope, register_error_handlers
-from app.routers import accounts, auth, categories, health
+from app.routers import accounts, auth, categories, health, transactions
 
 MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
@@ -72,4 +72,5 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(accounts.router)
     app.include_router(categories.router)
+    app.include_router(transactions.router)
     return app

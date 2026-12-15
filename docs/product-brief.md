@@ -101,3 +101,4 @@ División recomendada de cambios incrementales:
 5. `05-dashboard-kpis-and-charts`: endpoints de agregación SQL y vistas del dashboard con Recharts.
 6. `06-budgets-and-alerts`: CRUD de presupuestos mensuales, barras de progreso y lógica de alertas (80% / 100%).
 7. `07-landing-page-and-polish`: landing page pública fiel a `DESIGN.md`, estados vacíos, responsive y preparación para deploy.
+   - **Pendiente (decidido al cerrar `04-transactions-crud-and-filters`)**: eliminar el badge "Modo Demo" del footer del sidebar — redundante con el banner superior de modo demo — y apoyarse solo en ese banner, para que el nombre del usuario no se trunque al ancho fijo de 240px.

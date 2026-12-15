@@ -1,0 +1,228 @@
+"""Transactions API (BR-02/04/05/16/17/18): per-user movements with validated refs."""
+
+import uuid
+from datetime import date
+
+from fastapi import APIRouter, Depends, Query, Response, status
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.db import get_session
+from app.core.errors import (
+    account_not_found,
+    category_not_found,
+    date_filter_conflict,
+    date_range_invalid,
+    transaction_account_inactive,
+    transaction_category_inactive,
+    transaction_not_found,
+    transaction_type_mismatch,
+)
+from app.core.security import get_current_user
+from app.models.account import Account
+from app.models.category import Category
+from app.models.transaction import Transaction
+from app.models.user import User
+from app.schemas.transaction import (
+    AccountRef,
+    CategoryRef,
+    TransactionIn,
+    TransactionOut,
+    TransactionPageOut,
+    TransactionType,
+    TransactionUpdateIn,
+)
+
+router = APIRouter(prefix="/api/transactions", tags=["transactions"])
+
+
+async def _get_owned_transaction(
+    session: AsyncSession, user: User, transaction_id: uuid.UUID
+) -> Transaction:
+    transaction = await session.scalar(
+        select(Transaction).where(
+            Transaction.id == transaction_id, Transaction.user_id == user.id
+        )
+    )
+    if transaction is None:
+        # BR-05: unknown and foreign ids share the same 404, no leak.
+        raise transaction_not_found()
+    return transaction
+
+
+async def _resolve_references(
+    session: AsyncSession,
+    user: User,
+    *,
+    account_id: uuid.UUID,
+    category_id: uuid.UUID,
+    transaction_type: str,
+) -> tuple[Account, Category]:
+    """BR-16 in design D3's fixed order: owned (404) -> active (422) -> type (422)."""
+    account = await session.scalar(
+        select(Account).where(Account.id == account_id, Account.user_id == user.id)
+    )
+    if account is None:
+        # BR-05: unknown and foreign ids share the same no-leak envelope.
+        raise account_not_found()
+    category = await session.scalar(
+        select(Category).where(Category.id == category_id, Category.user_id == user.id)
+    )
+    if category is None:
+        raise category_not_found()
+    if not account.is_active:
+        raise transaction_account_inactive()
+    if not category.is_active:
+        raise transaction_category_inactive()
+    if category.type != transaction_type:
+        raise transaction_type_mismatch()
+    return account, category
+
+
+def _to_out(transaction: Transaction, account: Account, category: Category) -> TransactionOut:
+    return TransactionOut(
+        id=transaction.id,
+        type=transaction.type,
+        amount=transaction.amount,
+        currency=transaction.currency,
+        transaction_date=transaction.transaction_date,
+        description=transaction.description,
+        account=AccountRef(id=account.id, name=account.name, icon_key=account.icon_key),
+        category=CategoryRef(
+            id=category.id,
+            name=category.name,
+            type=category.type,
+            color=category.color,
+            icon_key=category.icon_key,
+        ),
+    )
+
+
+@router.get("", response_model=TransactionPageOut)
+async def list_transactions(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    movement_type: TransactionType | None = Query(default=None, alias="type"),
+    category_id: uuid.UUID | None = None,
+    account_id: uuid.UUID | None = None,
+    month: str | None = Query(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    date_from: date | None = None,
+    date_to: date | None = None,
+    search: str | None = None,
+) -> TransactionPageOut:
+    # D5: month XOR date range keeps the date semantics unambiguous.
+    if month is not None and (date_from is not None or date_to is not None):
+        raise date_filter_conflict()
+    if date_from is not None and date_to is not None and date_from > date_to:
+        raise date_range_invalid()
+
+    filters = [Transaction.user_id == user.id]
+    if movement_type is not None:
+        filters.append(Transaction.type == movement_type)
+    if category_id is not None:
+        filters.append(Transaction.category_id == category_id)
+    if account_id is not None:
+        filters.append(Transaction.account_id == account_id)
+    if month is not None:
+        year, month_number = (int(part) for part in month.split("-"))
+        month_start = date(year, month_number, 1)
+        if month_number == 12:
+            month_end = date(year + 1, 1, 1)
+        else:
+            month_end = date(year, month_number + 1, 1)
+        filters.append(Transaction.transaction_date >= month_start)
+        filters.append(Transaction.transaction_date < month_end)
+    if date_from is not None:
+        filters.append(Transaction.transaction_date >= date_from)
+    if date_to is not None:
+        filters.append(Transaction.transaction_date <= date_to)
+    if search:
+        filters.append(Transaction.description.ilike(f"%{search}%"))
+
+    total = await session.scalar(
+        select(func.count()).select_from(Transaction).where(*filters)
+    )
+    result = await session.execute(
+        select(Transaction, Account, Category)
+        .join(Account, Transaction.account_id == Account.id)
+        .join(Category, Transaction.category_id == Category.id)
+        .where(*filters)
+        # BR-17: fixed order, no sort parameter.
+        .order_by(Transaction.transaction_date.desc(), Transaction.created_at.desc())
+        .limit(page_size)
+        .offset((page - 1) * page_size)
+    )
+    items = [
+        _to_out(transaction, account, category) for transaction, account, category in result
+    ]
+    return TransactionPageOut(items=items, total=total or 0, page=page, page_size=page_size)
+
+
+@router.post("", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)
+async def create_transaction(
+    payload: TransactionIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> TransactionOut:
+    account, category = await _resolve_references(
+        session,
+        user,
+        account_id=payload.account_id,
+        category_id=payload.category_id,
+        transaction_type=payload.type,
+    )
+    transaction = Transaction(
+        user_id=user.id,
+        account_id=account.id,
+        category_id=category.id,
+        type=payload.type,
+        amount=payload.amount,
+        transaction_date=payload.transaction_date,
+        description=payload.description,
+    )
+    session.add(transaction)
+    await session.commit()
+    await session.refresh(transaction)
+    return _to_out(transaction, account, category)
+
+
+@router.put("/{transaction_id}", response_model=TransactionOut)
+async def update_transaction(
+    transaction_id: uuid.UUID,
+    payload: TransactionUpdateIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> TransactionOut:
+    transaction = await _get_owned_transaction(session, user, transaction_id)
+    # D4: full replacement; revalidate everything before touching the row so a
+    # rejected update leaves the transaction unchanged.
+    account, category = await _resolve_references(
+        session,
+        user,
+        account_id=payload.account_id,
+        category_id=payload.category_id,
+        transaction_type=payload.type,
+    )
+    transaction.type = payload.type
+    transaction.amount = payload.amount
+    transaction.transaction_date = payload.transaction_date
+    transaction.account_id = account.id
+    transaction.category_id = category.id
+    transaction.description = payload.description
+    await session.commit()
+    await session.refresh(transaction)
+    return _to_out(transaction, account, category)
+
+
+@router.delete("/{transaction_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_transaction(
+    transaction_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    transaction = await _get_owned_transaction(session, user, transaction_id)
+    await session.delete(transaction)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

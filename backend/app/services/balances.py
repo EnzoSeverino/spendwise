@@ -1,23 +1,37 @@
-"""Balance computation seam (design D5).
+"""Balance computation seam (design D7).
 
 ``current_balances`` is the single authority for "what is this account worth".
-This change derives it from ``initial_balance`` only — no movements can exist
-before the transactions table arrives in change 04, which replaces this body
-with the BR-08 aggregation without touching callers or the API contract.
+Since change 04 it derives every balance with the BR-08 aggregation: the
+account's ``initial_balance`` plus its income movements minus its expense
+movements. Balances are computed, never stored, and cover active and archived
+accounts alike (BR-10 keeps archived accounts in historical calculations).
 """
 
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
+from app.models.transaction import Transaction
 
 
 async def current_balances(session: AsyncSession, user_id: uuid.UUID) -> dict[uuid.UUID, Decimal]:
     """Return the current balance of every account owned by ``user_id``."""
-    rows = await session.execute(
-        select(Account.id, Account.initial_balance).where(Account.user_id == user_id)
+    movement_effect = case(
+        (Transaction.type == "income", Transaction.amount),
+        else_=-Transaction.amount,
     )
-    return {account_id: initial_balance for account_id, initial_balance in rows}
+    rows = await session.execute(
+        select(
+            Account.id,
+            (Account.initial_balance + func.coalesce(func.sum(movement_effect), 0)).label(
+                "current_balance"
+            ),
+        )
+        .outerjoin(Transaction, Transaction.account_id == Account.id)
+        .where(Account.user_id == user_id)
+        .group_by(Account.id, Account.initial_balance)
+    )
+    return {account_id: current_balance for account_id, current_balance in rows}

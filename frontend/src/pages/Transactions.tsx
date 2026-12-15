@@ -1,0 +1,754 @@
+import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+import { useAccounts, type Account } from '../api/accounts'
+import { useCategories, type CategoryType } from '../api/categories'
+import { ApiError } from '../api/client'
+import {
+  useCreateTransaction,
+  useDeleteTransaction,
+  useTransactions,
+  useUpdateTransaction,
+  type Transaction,
+  type TransactionFilters,
+  type TransactionInput,
+} from '../api/transactions'
+import { useAuth } from '../auth/store'
+import { AccountBadge } from '../components/AccountBadge'
+import { AccountSummaryCard } from '../components/AccountSummaryCard'
+import { CategoryIcon } from '../components/CategoryIcon'
+import { EntityLogo } from '../components/EntityLogo'
+import { Modal } from '../components/Modal'
+import { formatARS, formatTransactionDate } from '../lib/format'
+
+const TYPE_OPTIONS: { value: 'all' | 'income' | 'expense'; label: string }[] = [
+  { value: 'all', label: 'Todos' },
+  { value: 'expense', label: 'Gasto' },
+  { value: 'income', label: 'Ingreso' },
+]
+
+const INITIAL_FILTERS: TransactionFilters = {
+  page: 1,
+  search: '',
+  type: 'all',
+  category_id: null,
+  account_id: null,
+  month: null,
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor'
+}
+
+function todayISO(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate(),
+  ).padStart(2, '0')}`
+}
+
+/** Last 12 calendar months, newest first (design D12 / §5.7 month options). */
+function monthOptions(): { value: string; label: string }[] {
+  const options: { value: string; label: string }[] = []
+  const now = new Date()
+  for (let offset = 0; offset < 12; offset += 1) {
+    const date = new Date(now.getFullYear(), now.getMonth() - offset, 1)
+    const value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+    const label = new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' })
+      .format(date)
+      .replace(' de ', ' ')
+      .replace(/^\w/, (letter) => letter.toUpperCase())
+    options.push({ value, label })
+  }
+  return options
+}
+
+const FIELD_CLASSES =
+  'w-full rounded-lg border border-[#C7C4D7]/50 bg-white text-[14px] text-[#171B26] placeholder:text-[#767586] focus:border-[#6366F1] focus:outline-none focus:ring-[3px] focus:ring-[#6366F1]/15'
+const SELECT_CLASSES = `${FIELD_CLASSES} py-2 pl-3 pr-9`
+
+interface TransactionFormProps {
+  title: string
+  initial: TransactionInput
+  categories: { id: string; name: string; type: CategoryType }[]
+  accounts: Account[]
+  submitLabel: string
+  isPending: boolean
+  error: string | null
+  onSubmit: (input: TransactionInput) => void
+  onClose: () => void
+}
+
+function TransactionForm({
+  title,
+  initial,
+  categories,
+  accounts,
+  submitLabel,
+  isPending,
+  error,
+  onSubmit,
+  onClose,
+}: TransactionFormProps) {
+  // US-07: the type toggle drives which categories are offered.
+  const [type, setType] = useState<CategoryType>(initial.type)
+  const [categoryId, setCategoryId] = useState(initial.category_id)
+  const [accountId, setAccountId] = useState(initial.account_id)
+  const [amount, setAmount] = useState(initial.amount)
+  const [transactionDate, setTransactionDate] = useState(initial.transaction_date)
+  const [description, setDescription] = useState(initial.description ?? '')
+  const [localError, setLocalError] = useState<string | null>(null)
+
+  const typeCategories = categories.filter((category) => category.type === type)
+  const selectedAccount = accounts.find((account) => account.id === accountId)
+
+  const handleType = (next: CategoryType) => {
+    setType(next)
+    const options = categories.filter((category) => category.type === next)
+    if (!options.some((category) => category.id === categoryId)) {
+      setCategoryId(options[0]?.id ?? '')
+    }
+    setLocalError(null)
+  }
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!(Number(amount) > 0)) {
+      setLocalError('El monto debe ser mayor a cero')
+      return
+    }
+    setLocalError(null)
+    onSubmit({
+      type,
+      amount,
+      transaction_date: transactionDate,
+      account_id: accountId,
+      category_id: categoryId,
+      description: description === '' ? null : description,
+    })
+  }
+
+  return (
+    <Modal title={title} onClose={onClose}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {(localError ?? error) !== null && (
+          <p
+            role="alert"
+            className="rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
+          >
+            {localError ?? error}
+          </p>
+        )}
+
+        <fieldset>
+          <legend className="block text-sm font-medium text-slate-700">Tipo</legend>
+          <div className="mt-1 grid grid-cols-2 gap-2">
+            {(['expense', 'income'] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                onClick={() => handleType(option)}
+                aria-pressed={type === option}
+                className={`rounded-lg border px-3 py-2 text-sm font-semibold ${
+                  type === option
+                    ? 'border-[#4648D4] bg-[#E1E0FF] text-[#2F2EBE]'
+                    : 'border-slate-200 bg-white text-[#464554] hover:border-[#4648D4]'
+                }`}
+              >
+                {option === 'expense' ? 'Gasto' : 'Ingreso'}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <div>
+          <label htmlFor="transaction-category" className="block text-sm font-medium text-slate-700">
+            Categoría
+          </label>
+          <select
+            id="transaction-category"
+            required
+            value={categoryId}
+            onChange={(event) => setCategoryId(event.target.value)}
+            className={`mt-1 ${SELECT_CLASSES}`}
+          >
+            {typeCategories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label htmlFor="transaction-account" className="block text-sm font-medium text-slate-700">
+            Cuenta
+          </label>
+          <div className="mt-1 flex items-center gap-2 rounded-lg border border-[#C7C4D7]/50 bg-white pr-3 focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F2F3FF]">
+              {/* Native <option> cannot host SVGs: the logo renders beside the select. */}
+              <EntityLogo iconKey={selectedAccount?.icon_key ?? 'cash'} size={20} />
+            </span>
+            <select
+              id="transaction-account"
+              required
+              value={accountId}
+              onChange={(event) => setAccountId(event.target.value)}
+              className="w-full border-0 bg-transparent py-2 text-[14px] text-[#171B26] focus:outline-none"
+            >
+              {accounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="transaction-amount" className="block text-sm font-medium text-slate-700">
+            Monto
+          </label>
+          <div className="mt-1 flex items-center rounded-lg border border-[#C7C4D7]/50 bg-white focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
+            <span className="pl-3 text-sm text-[#64748B]">ARS $</span>
+            <input
+              id="transaction-amount"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.01"
+              required
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              className="w-full rounded-lg border-0 bg-transparent px-2 py-2 text-[14px] text-[#171B26] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label
+            htmlFor="transaction-date"
+            className="block text-sm font-medium text-slate-700"
+          >
+            Fecha
+          </label>
+          <input
+            id="transaction-date"
+            type="date"
+            required
+            value={transactionDate}
+            onChange={(event) => setTransactionDate(event.target.value)}
+            className={`mt-1 ${FIELD_CLASSES} px-3 py-2`}
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="transaction-description"
+            className="block text-sm font-medium text-slate-700"
+          >
+            Descripción
+          </label>
+          <input
+            id="transaction-description"
+            type="text"
+            maxLength={140}
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder="Opcional, hasta 140 caracteres"
+            className={`mt-1 ${FIELD_CLASSES} px-3 py-2`}
+          />
+        </div>
+
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={isPending}
+            className="rounded-lg bg-[#6063EE] px-4 py-2 text-sm font-semibold text-white hover:bg-[#4A4DD4] disabled:opacity-60"
+          >
+            {isPending ? 'Guardando…' : submitLabel}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+export default function Transactions() {
+  const { user } = useAuth()
+  const isDemo = user?.is_demo === true
+  const { data: accounts } = useAccounts()
+  const { data: categories } = useCategories()
+  const [filters, setFilters] = useState<TransactionFilters>(INITIAL_FILTERS)
+  const transactions = useTransactions(filters)
+  const createTransaction = useCreateTransaction()
+  const updateTransaction = useUpdateTransaction()
+  const deleteTransaction = useDeleteTransaction()
+
+  const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<Transaction | null>(null)
+  const [deleting, setDeleting] = useState<Transaction | null>(null)
+
+  // Any filter change resets the window to the first page (design D10).
+  const setFilter = (patch: Partial<TransactionFilters>) =>
+    setFilters((prev) => ({ ...prev, ...patch, page: 1 }))
+
+  const closeForm = () => {
+    setCreating(false)
+    setEditing(null)
+    createTransaction.reset()
+    updateTransaction.reset()
+  }
+
+  const handleCreate = (input: TransactionInput) => {
+    createTransaction.mutate(input, { onSuccess: closeForm })
+  }
+
+  const handleUpdate = (input: TransactionInput) => {
+    if (editing === null) return
+    updateTransaction.mutate({ id: editing.id, input }, { onSuccess: closeForm })
+  }
+
+  const handleDelete = () => {
+    if (deleting === null) return
+    deleteTransaction.mutate(deleting.id, {
+      onSuccess: () => {
+        setDeleting(null)
+        deleteTransaction.reset()
+      },
+    })
+  }
+
+  const openCreate = () => {
+    createTransaction.reset()
+    updateTransaction.reset()
+    setCreating(true)
+  }
+
+  const page = transactions.data
+  const monthChoices = monthOptions()
+  const totalPages = page !== undefined ? Math.max(1, Math.ceil(page.total / page.page_size)) : 1
+
+  return (
+    <section>
+      <h1 className="text-xl font-bold text-[#171B26]">Transacciones</h1>
+      <p className="mt-1 text-sm text-[#464554]">
+        Cada ingreso y gasto, con el detalle de cuándo, cuánto y en qué cuenta.
+      </p>
+
+      {accounts !== undefined && (
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {accounts.map((account) => (
+            <AccountSummaryCard key={account.id} account={account} />
+          ))}
+        </div>
+      )}
+
+      <div className="mt-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="text-base font-semibold text-[#171B26]">Historial de movimientos</h2>
+        {!isDemo && (
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#4648D4] px-4 py-2.5 text-[14px] font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95 sm:w-auto"
+          >
+            <Plus size={18} />
+            Nuevo movimiento
+          </button>
+        )}
+      </div>
+
+      {transactions.isLoading && (
+        <p className="mt-6 text-sm text-[#464554]">Cargando movimientos…</p>
+      )}
+      {transactions.isError && (
+        <p
+          role="alert"
+          className="mt-6 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
+        >
+          {errorMessage(transactions.error)}
+        </p>
+      )}
+
+      {page !== undefined && (
+        <>
+          {/* Filter bar (§5.7/§7.2): search full width, selects in a 2-col grid below md. */}
+          <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-5 md:gap-3">
+            <input
+              type="search"
+              value={filters.search}
+              onChange={(event) => setFilter({ search: event.target.value })}
+              placeholder="Buscar por descripción…"
+              aria-label="Buscar por descripción"
+              className={`col-span-2 px-3 py-2 md:col-span-1 ${FIELD_CLASSES}`}
+            />
+            <select
+              aria-label="Tipo"
+              value={filters.type}
+              onChange={(event) =>
+                setFilter({ type: event.target.value as TransactionFilters['type'] })
+              }
+              className={SELECT_CLASSES}
+            >
+              {TYPE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Categoría"
+              value={filters.category_id ?? ''}
+              onChange={(event) =>
+                setFilter({ category_id: event.target.value === '' ? null : event.target.value })
+              }
+              className={SELECT_CLASSES}
+            >
+              <option value="">Todas</option>
+              {(categories ?? []).map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Cuenta"
+              value={filters.account_id ?? ''}
+              onChange={(event) =>
+                setFilter({ account_id: event.target.value === '' ? null : event.target.value })
+              }
+              className={SELECT_CLASSES}
+            >
+              <option value="">Todas</option>
+              {(accounts ?? []).map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Mes"
+              value={filters.month ?? ''}
+              onChange={(event) =>
+                setFilter({ month: event.target.value === '' ? null : event.target.value })
+              }
+              className={SELECT_CLASSES}
+            >
+              <option value="">Todos</option>
+              {monthChoices.map((month) => (
+                <option key={month.value} value={month.value}>
+                  {month.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {page.total === 0 ? (
+            <div className="mt-4 rounded-xl border-2 border-dashed border-[#C7C4D7]/70 bg-white/60 px-6 py-10 text-center">
+              <p className="text-sm font-semibold text-[#171B26]">Todavía no hay movimientos</p>
+              <p className="mt-1 text-sm text-[#464554]">
+                Registrá tu primer ingreso o gasto para empezar a ver tu historial.
+              </p>
+              {!isDemo && (
+                <button
+                  type="button"
+                  onClick={openCreate}
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-2.5 text-[14px] font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95"
+                >
+                  <Plus size={18} />
+                  Nuevo movimiento
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="mt-4 overflow-hidden rounded-xl border border-[#C7C4D7]/40 bg-white shadow-sm">
+              {/* Six-column table at md+ (§5.6). */}
+              <table className="hidden w-full md:table">
+                <thead>
+                  <tr className="border-b border-[#C7C4D7]/30 bg-[#F2F3FF]/40">
+                    <th className="px-5 py-3.5 text-left text-[12px] font-medium uppercase tracking-wider text-[#464554]">
+                      Categoría
+                    </th>
+                    <th className="px-5 py-3.5 text-left text-[12px] font-medium uppercase tracking-wider text-[#464554]">
+                      Descripción
+                    </th>
+                    <th className="px-5 py-3.5 text-left text-[12px] font-medium uppercase tracking-wider text-[#464554]">
+                      Cuenta de origen
+                    </th>
+                    <th className="px-5 py-3.5 text-left text-[12px] font-medium uppercase tracking-wider text-[#464554]">
+                      Fecha
+                    </th>
+                    <th className="px-5 py-3.5 text-right text-[12px] font-medium uppercase tracking-wider text-[#464554]">
+                      Monto
+                    </th>
+                    <th className="px-5 py-3.5 text-right text-[12px] font-medium uppercase tracking-wider text-[#464554]">
+                      Acciones
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#C7C4D7]/20">
+                  {page.items.map((transaction) => (
+                    <tr key={transaction.id} className="transition-colors hover:bg-[#F2F3FF]/30">
+                      <td className="px-5 py-3">
+                        <div className="flex items-center gap-2.5">
+                          <CategoryIcon
+                            iconKey={transaction.category.icon_key}
+                            color={transaction.category.color}
+                            size="sm"
+                          />
+                          <span className="text-[14px] font-medium text-[#171B26]">
+                            {transaction.category.name}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-5 py-3 text-[15px] text-[#171B26]">
+                        {transaction.description ?? '—'}
+                      </td>
+                      <td className="px-5 py-3">
+                        <AccountBadge
+                          name={transaction.account.name}
+                          iconKey={transaction.account.icon_key}
+                        />
+                      </td>
+                      <td className="px-5 py-3 text-[13px] tabular-nums text-[#464554]">
+                        {formatTransactionDate(transaction.transaction_date)}
+                      </td>
+                      <td
+                        className={`px-5 py-3 text-right text-[14px] font-semibold tabular-nums ${
+                          transaction.type === 'income' ? 'text-[#006C49]' : 'text-[#171B26]'
+                        }`}
+                      >
+                        {transaction.type === 'income' ? '+' : '-'} $ {formatARS(transaction.amount)}
+                      </td>
+                      <td className="px-5 py-3">
+                        {!isDemo && (
+                          <div className="flex justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                createTransaction.reset()
+                                updateTransaction.reset()
+                                setEditing(transaction)
+                              }}
+                              className="rounded-lg p-1.5 text-[#464554] hover:bg-[#E1E0FF]/40 hover:text-[#4648D4]"
+                              title="Editar movimiento"
+                              aria-label={`Editar ${transaction.description ?? transaction.category.name}`}
+                            >
+                              <Pencil size={16} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleting(transaction)}
+                              className="rounded-lg p-1.5 text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
+                              title="Eliminar movimiento"
+                              aria-label={`Eliminar ${transaction.description ?? transaction.category.name}`}
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              {/* Stacked rows below 768px (§7.2). */}
+              <div className="divide-y divide-[#C7C4D7]/20 px-4 md:hidden">
+                {page.items.map((transaction) => (
+                  <div key={transaction.id} className="flex items-start justify-between gap-3 py-3">
+                    <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                      <CategoryIcon
+                        iconKey={transaction.category.icon_key}
+                        color={transaction.category.color}
+                        size="sm"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-[#171B26]">
+                          {transaction.category.name}
+                        </p>
+                        {transaction.description !== null && (
+                          <p className="mt-0.5 truncate text-sm text-[#171B26]">
+                            {transaction.description}
+                          </p>
+                        )}
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <span className="text-xs tabular-nums text-[#464554]">
+                            {formatTransactionDate(transaction.transaction_date)}
+                          </span>
+                          <AccountBadge
+                            name={transaction.account.name}
+                            iconKey={transaction.account.icon_key}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <p
+                        className={`text-sm font-semibold tabular-nums ${
+                          transaction.type === 'income' ? 'text-[#006C49]' : 'text-[#171B26]'
+                        }`}
+                      >
+                        {transaction.type === 'income' ? '+' : '-'} $ {formatARS(transaction.amount)}
+                      </p>
+                      {!isDemo && (
+                        <div className="flex gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              createTransaction.reset()
+                              updateTransaction.reset()
+                              setEditing(transaction)
+                            }}
+                            className="rounded-lg p-1.5 text-[#464554] hover:bg-[#E1E0FF]/40 hover:text-[#4648D4]"
+                            title="Editar movimiento"
+                            aria-label={`Editar ${transaction.description ?? transaction.category.name}`}
+                          >
+                            <Pencil size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleting(transaction)}
+                            className="rounded-lg p-1.5 text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
+                            title="Eliminar movimiento"
+                            aria-label={`Eliminar ${transaction.description ?? transaction.category.name}`}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Pagination footer (§5.6). */}
+              <div className="flex flex-col gap-3 border-t border-[#C7C4D7]/30 bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-[#464554]">
+                  Mostrando {page.total === 0 ? 0 : (page.page - 1) * page.page_size + 1}–
+                  {Math.min(page.page * page.page_size, page.total)} de {page.total} movimientos
+                </p>
+                <nav aria-label="Paginación" className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setFilters((prev) => ({ ...prev, page: prev.page - 1 }))}
+                    disabled={page.page <= 1}
+                    className="rounded-lg px-2 py-1.5 text-sm font-semibold text-[#464554] hover:text-[#4648D4] disabled:opacity-40 disabled:hover:text-[#464554]"
+                  >
+                    Anterior
+                  </button>
+                  {Array.from({ length: totalPages }, (_, index) => index + 1).map((number) => (
+                    <button
+                      key={number}
+                      type="button"
+                      onClick={() => setFilters((prev) => ({ ...prev, page: number }))}
+                      aria-label={`Página ${number}`}
+                      aria-current={number === page.page ? 'page' : undefined}
+                      className={`h-8 w-8 rounded-lg text-sm font-medium tabular-nums ${
+                        number === page.page
+                          ? 'bg-[#4648D4] text-white'
+                          : 'text-[#464554] hover:bg-[#F2F3FF]'
+                      }`}
+                    >
+                      {number}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setFilters((prev) => ({ ...prev, page: prev.page + 1 }))}
+                    disabled={page.page >= totalPages}
+                    className="rounded-lg px-2 py-1.5 text-sm font-semibold text-[#464554] hover:text-[#4648D4] disabled:opacity-40 disabled:hover:text-[#464554]"
+                  >
+                    Siguiente
+                  </button>
+                </nav>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {(creating || editing !== null) && (accounts ?? []).length > 0 && (
+        <TransactionForm
+          title={editing !== null ? 'Editar movimiento' : 'Nuevo movimiento'}
+          submitLabel={editing !== null ? 'Guardar cambios' : 'Registrar movimiento'}
+          categories={categories ?? []}
+          accounts={accounts ?? []}
+          isPending={createTransaction.isPending || updateTransaction.isPending}
+          error={
+            editing !== null
+              ? updateTransaction.error !== null
+                ? errorMessage(updateTransaction.error)
+                : null
+              : createTransaction.error !== null
+                ? errorMessage(createTransaction.error)
+                : null
+          }
+          initial={
+            editing !== null
+              ? {
+                  type: editing.type,
+                  amount: editing.amount.toFixed(2),
+                  transaction_date: editing.transaction_date,
+                  account_id: editing.account.id,
+                  category_id: editing.category.id,
+                  description: editing.description,
+                }
+              : {
+                  type: 'expense',
+                  amount: '',
+                  transaction_date: todayISO(),
+                  account_id: (accounts ?? [])[0]?.id ?? '',
+                  category_id: (categories ?? []).find((category) => category.type === 'expense')
+                    ?.id ?? '',
+                  description: null,
+                }
+          }
+          onSubmit={editing !== null ? handleUpdate : handleCreate}
+          onClose={closeForm}
+        />
+      )}
+
+      {deleting !== null && (
+        <Modal title="Eliminar movimiento" onClose={() => setDeleting(null)}>
+          <p className="text-sm text-[#464554]">
+            ¿Eliminar el movimiento{' '}
+            <strong>{deleting.description ?? deleting.category.name}</strong> del{' '}
+            {formatTransactionDate(deleting.transaction_date)}? Esta acción no se puede deshacer.
+          </p>
+          {deleteTransaction.error !== null && (
+            <p
+              role="alert"
+              className="mt-3 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
+            >
+              {errorMessage(deleteTransaction.error)}
+            </p>
+          )}
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setDeleting(null)}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={deleteTransaction.isPending}
+              className="rounded-lg bg-[#BA1A1A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#93000A] disabled:opacity-60"
+            >
+              {deleteTransaction.isPending ? 'Eliminando…' : 'Eliminar'}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </section>
+  )
+}

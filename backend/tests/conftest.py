@@ -20,8 +20,8 @@ from app.main import create_app
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 
-# FKs between the three are satisfied by truncating them together.
-FRESH_TABLES = "users, accounts, categories"
+# FKs between the four are satisfied by truncating them together.
+FRESH_TABLES = "users, accounts, categories, transactions"
 
 
 @pytest.fixture(scope="session", autouse=True)

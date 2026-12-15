@@ -1,0 +1,151 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ACCOUNTS_KEY } from './accounts'
+import { apiFetch } from './client'
+import type { CategoryType } from './categories'
+
+export type TransactionType = 'income' | 'expense'
+
+/** JSON shape of the API: amounts are two-decimal strings (design D2). */
+interface TransactionPayload {
+  id: string
+  type: TransactionType
+  amount: string
+  currency: string
+  transaction_date: string
+  description: string | null
+  account: { id: string; name: string; icon_key: string }
+  category: { id: string; name: string; type: CategoryType; color: string; icon_key: string }
+}
+
+/**
+ * Public interface: the API's JSON contract with snake_case keys — the
+ * `Account`/`Category` module convention — and amounts as numbers.
+ */
+export interface Transaction {
+  id: string
+  type: TransactionType
+  amount: number
+  currency: string
+  /** ISO `YYYY-MM-DD` (BR-17 stores a DATE, no time of day). */
+  transaction_date: string
+  description: string | null
+  account: { id: string; name: string; icon_key: string }
+  category: { id: string; name: string; type: CategoryType; color: string; icon_key: string }
+}
+
+/** Payload-shaped creation/update body: the API wants strings (design D10). */
+export interface TransactionInput {
+  type: TransactionType
+  amount: string
+  transaction_date: string
+  account_id: string
+  category_id: string
+  description: string | null
+}
+
+export interface TransactionFilters {
+  page: number
+  search: string
+  type: 'all' | TransactionType
+  category_id: string | null
+  account_id: string | null
+  /** Calendar month as `YYYY-MM`. */
+  month: string | null
+}
+
+interface TransactionPagePayload {
+  items: TransactionPayload[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export interface TransactionPage {
+  items: Transaction[]
+  total: number
+  page: number
+  page_size: number
+}
+
+function toTransaction(payload: TransactionPayload): Transaction {
+  // Same keys as the JSON: only the amount converts (the `toAccount` precedent).
+  return { ...payload, amount: Number(payload.amount) }
+}
+
+/** The codebase's first parameterized query key (design D10). */
+export function transactionsKey(filters: TransactionFilters) {
+  return ['transactions', filters] as const
+}
+
+/** Query-string projection: drops nulls and defaults so the URL stays clean. */
+function toQuery(filters: TransactionFilters): Record<string, string | number> {
+  const query: Record<string, string | number> = {}
+  if (filters.page > 1) query.page = filters.page
+  if (filters.search !== '') query.search = filters.search
+  if (filters.type !== 'all') query.type = filters.type
+  if (filters.category_id !== null) query.category_id = filters.category_id
+  if (filters.account_id !== null) query.account_id = filters.account_id
+  if (filters.month !== null) query.month = filters.month
+  return query
+}
+
+export function useTransactions(filters: TransactionFilters) {
+  return useQuery({
+    queryKey: transactionsKey(filters),
+    queryFn: async () => {
+      const params = new URLSearchParams(
+        Object.entries(toQuery(filters)).map(([key, value]) => [key, String(value)]),
+      ).toString()
+      const payload = await apiFetch<TransactionPagePayload>(
+        `/transactions${params === '' ? '' : `?${params}`}`,
+      )
+      return { ...payload, items: payload.items.map(toTransaction) } satisfies TransactionPage
+    },
+  })
+}
+
+export function useCreateTransaction() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: TransactionInput) =>
+      toTransaction(
+        await apiFetch<TransactionPayload>('/transactions', {
+          method: 'POST',
+          body: JSON.stringify(input),
+        }),
+      ),
+    onSuccess: () => {
+      // Every filter window and the account balances go stale on a movement.
+      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY })
+    },
+  })
+}
+
+export function useUpdateTransaction() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, input }: { id: string; input: TransactionInput }) =>
+      toTransaction(
+        await apiFetch<TransactionPayload>(`/transactions/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify(input),
+        }),
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY })
+    },
+  })
+}
+
+export function useDeleteTransaction() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => apiFetch<void>(`/transactions/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY })
+    },
+  })
+}

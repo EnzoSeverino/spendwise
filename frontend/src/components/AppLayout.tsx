@@ -50,7 +50,7 @@ export default function AppLayout() {
   }
 
   const sidebar = (
-    <div className="flex h-full flex-col justify-between bg-white">
+    <div className="flex h-full w-full flex-col justify-between bg-white">
       <div>
         <div className="flex h-20 items-center gap-2.5 px-6">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#4648D4] text-sm font-bold text-white shadow-sm">

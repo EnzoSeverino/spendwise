@@ -1,4 +1,4 @@
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import {
   useCategories,
@@ -197,6 +197,7 @@ export default function Categories() {
   const [creatingIn, setCreatingIn] = useState<CategoryType | null>(null)
   const [editing, setEditing] = useState<Category | null>(null)
   const [deleting, setDeleting] = useState<Category | null>(null)
+  const [archiveNotice, setArchiveNotice] = useState<string | null>(null)
 
   const closeForm = () => {
     setCreatingIn(null)
@@ -234,9 +235,11 @@ export default function Categories() {
   const handleDelete = () => {
     if (deleting === null) return
     deleteCategory.mutate(deleting.id, {
-      onSuccess: () => {
+      onSuccess: (archived) => {
         setDeleting(null)
         deleteCategory.reset()
+        // D8/BR-14: a 200 means the category was archived, not deleted.
+        setArchiveNotice(archived !== null ? archived.name : null)
       },
     })
   }
@@ -247,6 +250,26 @@ export default function Categories() {
       <p className="mt-1 text-sm text-[#464554]">
         La forma en que clasificas cada movimiento, agrupada en gastos e ingresos.
       </p>
+
+      {archiveNotice !== null && (
+        <div
+          role="status"
+          className="mt-4 flex items-start justify-between gap-3 rounded-lg border border-[#6FFBBE]/60 bg-[#6FFBBE]/40 px-3 py-2 text-sm text-[#006C49]"
+        >
+          <p>
+            La categoría <strong>{archiveNotice}</strong> se archivó porque tiene movimientos: el
+            historial se conserva intacto.
+          </p>
+          <button
+            type="button"
+            onClick={() => setArchiveNotice(null)}
+            className="shrink-0 rounded-lg p-1 text-[#006C49] hover:bg-[#6FFBBE]/40"
+            aria-label="Cerrar aviso"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
 
       {isLoading && <p className="mt-6 text-sm text-[#464554]">Cargando categorías…</p>}
       {isError && (

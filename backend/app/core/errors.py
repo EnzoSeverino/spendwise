@@ -61,6 +61,60 @@ def category_name_taken() -> AppError:
     )
 
 
+def transaction_not_found() -> AppError:
+    # BR-05: also used for foreign ids, without revealing ownership.
+    return AppError(
+        status.HTTP_404_NOT_FOUND,
+        "TRANSACTION_NOT_FOUND",
+        "El movimiento no existe",
+    )
+
+
+def transaction_type_mismatch() -> AppError:
+    # BR-16: the transaction type must match the referenced category's type.
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "TRANSACTION_TYPE_MISMATCH",
+        "La categoría elegida no corresponde al tipo de movimiento",
+    )
+
+
+def transaction_account_inactive() -> AppError:
+    # BR-16: movements can only be created on active accounts.
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "TRANSACTION_ACCOUNT_INACTIVE",
+        "La cuenta está archivada y no admite movimientos",
+    )
+
+
+def transaction_category_inactive() -> AppError:
+    # BR-16: movements can only reference active categories.
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "TRANSACTION_CATEGORY_INACTIVE",
+        "La categoría está archivada y no admite movimientos",
+    )
+
+
+def date_filter_conflict() -> AppError:
+    # D5: month and date_from/date_to are two overlapping date semantics.
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "DATE_FILTER_CONFLICT",
+        "No se puede combinar el filtro de mes con un rango de fechas",
+    )
+
+
+def date_range_invalid() -> AppError:
+    # D5: a range whose start is after its end cannot match anything.
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "DATE_RANGE_INVALID",
+        "La fecha inicial no puede ser posterior a la final",
+    )
+
+
 def invalid_credentials() -> AppError:
     # US-04: generic message that never reveals whether the email exists.
     return AppError(
@@ -93,7 +147,7 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
 
 async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
     return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content=error_envelope("VALIDATION_ERROR", "Datos inválidos"),
     )
 
@@ -109,11 +163,17 @@ __all__: list[str] = [
     "account_not_found",
     "category_name_taken",
     "category_not_found",
+    "date_filter_conflict",
+    "date_range_invalid",
     "demo_read_only",
     "email_already_registered",
     "error_envelope",
     "invalid_credentials",
     "register_error_handlers",
+    "transaction_account_inactive",
+    "transaction_category_inactive",
+    "transaction_not_found",
+    "transaction_type_mismatch",
     "unauthorized",
     "INVALID_CREDENTIALS_MESSAGE",
 ]

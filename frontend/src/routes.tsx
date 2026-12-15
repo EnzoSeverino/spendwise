@@ -8,6 +8,7 @@ import DashboardPlaceholder from './pages/DashboardPlaceholder'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import SectionPlaceholder from './pages/SectionPlaceholder'
+import Transactions from './pages/Transactions'
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { status } = useAuth()
@@ -36,7 +37,7 @@ export function AppRoutes() {
         <Route path="/dashboard" element={<DashboardPlaceholder />} />
         <Route path="/accounts" element={<Accounts />} />
         <Route path="/categories" element={<Categories />} />
-        <Route path="/transactions" element={<SectionPlaceholder title="Transacciones" />} />
+        <Route path="/transactions" element={<Transactions />} />
         <Route path="/budgets" element={<SectionPlaceholder title="Presupuestos" />} />
       </Route>
       <Route path="*" element={<Navigate to="/dashboard" replace />} />

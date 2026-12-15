@@ -4,10 +4,17 @@ schema: spec-driven
 # Add only constraints that should guide OpenSpec artifacts and workflows.
 # Include constraints an agent cannot infer by reading the code.
 # Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+context: |
+  Frontend API-module convention (decided during 04-transactions-crud-and-filters,
+  applies to 05-dashboard-kpis-and-charts, 06-budgets-and-alerts and beyond):
+  public TS interfaces mirror the backend JSON contract with snake_case keys
+  (e.g. `icon_key`, `transaction_date`, `page_size`), exactly like `Account` and
+  `Category`, converting amounts from decimal strings to numbers only. Input and
+  payload types, as well as client-side filter state (`account_id`,
+  `category_id`), use the same snake_case keys. Never introduce camelCase
+  data-contract variants, even when a design example shows them. React component
+  props and local state variables may stay camelCase — those are code-level
+  APIs, not data contracts.
 
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.

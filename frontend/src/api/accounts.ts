@@ -82,8 +82,14 @@ export function useUpdateAccount() {
 export function useDeleteAccount() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) =>
-      apiFetch<void>(`/accounts/${id}`, { method: 'DELETE' }),
+    // D8: 204 deletes physically (null); 200 archives because of its movements
+    // and returns the archived account.
+    mutationFn: async (id: string): Promise<Account | null> => {
+      const payload = await apiFetch<AccountPayload | undefined>(`/accounts/${id}`, {
+        method: 'DELETE',
+      })
+      return payload !== undefined ? toAccount(payload) : null
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
   })
 }

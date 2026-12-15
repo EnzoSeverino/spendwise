@@ -1,4 +1,4 @@
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import {
   useAccounts,
@@ -11,16 +11,9 @@ import {
 } from '../api/accounts'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/store'
+import { ACCOUNT_TYPE_LABELS, AccountSummaryCard } from '../components/AccountSummaryCard'
 import { EntityLogo, ACCOUNT_ICON_KEYS } from '../components/EntityLogo'
 import { Modal } from '../components/Modal'
-import { formatARS } from '../lib/format'
-
-const TYPE_LABELS: Record<AccountType, string> = {
-  cash: 'Caja física',
-  bank: 'Cuenta bancaria',
-  wallet: 'Billetera virtual',
-  card: 'Tarjeta',
-}
 
 const ACCOUNT_TYPES: AccountType[] = ['cash', 'bank', 'wallet', 'card']
 
@@ -95,7 +88,7 @@ function AccountForm({
           >
             {ACCOUNT_TYPES.map((option) => (
               <option key={option} value={option}>
-                {TYPE_LABELS[option]}
+                {ACCOUNT_TYPE_LABELS[option]}
               </option>
             ))}
           </select>
@@ -175,6 +168,7 @@ export default function Accounts() {
   const [editing, setEditing] = useState<Account | null>(null)
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<Account | null>(null)
+  const [archiveNotice, setArchiveNotice] = useState<string | null>(null)
 
   const closeForm = () => {
     setCreating(false)
@@ -195,9 +189,11 @@ export default function Accounts() {
   const handleDelete = () => {
     if (deleting === null) return
     deleteAccount.mutate(deleting.id, {
-      onSuccess: () => {
+      onSuccess: (archived) => {
         setDeleting(null)
         deleteAccount.reset()
+        // D8/US-05: a 200 means the account was archived, not deleted.
+        setArchiveNotice(archived !== null ? archived.name : null)
       },
     })
   }
@@ -209,6 +205,26 @@ export default function Accounts() {
         Dónde vive tu dinero: cada movimiento se origina o termina en una cuenta.
       </p>
 
+      {archiveNotice !== null && (
+        <div
+          role="status"
+          className="mt-4 flex items-start justify-between gap-3 rounded-lg border border-[#6FFBBE]/60 bg-[#6FFBBE]/40 px-3 py-2 text-sm text-[#006C49]"
+        >
+          <p>
+            La cuenta <strong>{archiveNotice}</strong> se archivó porque tiene movimientos: el
+            historial se conserva intacto.
+          </p>
+          <button
+            type="button"
+            onClick={() => setArchiveNotice(null)}
+            className="shrink-0 rounded-lg p-1 text-[#006C49] hover:bg-[#6FFBBE]/40"
+            aria-label="Cerrar aviso"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
       {isLoading && <p className="mt-6 text-sm text-[#464554]">Cargando cuentas…</p>}
       {isError && (
         <p role="alert" className="mt-6 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]">
@@ -219,49 +235,34 @@ export default function Accounts() {
       {accounts !== undefined && (
         <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {accounts.map((account) => (
-            <article
-              key={account.id}
-              className="rounded-xl border border-[#C7C4D7]/40 bg-white p-4 shadow-sm"
-            >
-              <div className="flex items-start gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F2F3FF]">
-                  <EntityLogo iconKey={account.icon_key} size={20} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-[#171B26]">{account.name}</p>
-                  <p className="text-xs text-[#464554]">{TYPE_LABELS[account.type]}</p>
+            <AccountSummaryCard key={account.id} account={account}>
+              {!isDemo && (
+                <div className="flex shrink-0 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      createAccount.reset()
+                      updateAccount.reset()
+                      setEditing(account)
+                    }}
+                    className="rounded-lg p-1.5 text-[#464554] hover:bg-[#F2F3FF]"
+                    title="Editar cuenta"
+                    aria-label={`Editar ${account.name}`}
+                  >
+                    <Pencil size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleting(account)}
+                    className="rounded-lg p-1.5 text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
+                    title="Eliminar cuenta"
+                    aria-label={`Eliminar ${account.name}`}
+                  >
+                    <Trash2 size={16} />
+                  </button>
                 </div>
-                {!isDemo && (
-                  <div className="flex shrink-0 gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        createAccount.reset()
-                        updateAccount.reset()
-                        setEditing(account)
-                      }}
-                      className="rounded-lg p-1.5 text-[#464554] hover:bg-[#F2F3FF]"
-                      title="Editar cuenta"
-                      aria-label={`Editar ${account.name}`}
-                    >
-                      <Pencil size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleting(account)}
-                      className="rounded-lg p-1.5 text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
-                      title="Eliminar cuenta"
-                      aria-label={`Eliminar ${account.name}`}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                )}
-              </div>
-              <p className="mt-3 whitespace-nowrap text-2xl font-bold tabular-nums text-[#171B26]">
-                ${formatARS(account.current_balance)}
-              </p>
-            </article>
+              )}
+            </AccountSummaryCard>
           ))}
 
           {!isDemo && (

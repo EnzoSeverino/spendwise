@@ -3,7 +3,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +11,7 @@ from app.core.db import get_session
 from app.core.errors import category_name_taken, category_not_found
 from app.core.security import get_current_user
 from app.models.category import Category
+from app.models.transaction import Transaction
 from app.models.user import User
 from app.schemas.category import CategoryIn, CategoryOut, CategoryUpdateIn
 
@@ -18,12 +19,16 @@ router = APIRouter(prefix="/api/categories", tags=["categories"])
 
 
 async def _has_history(session: AsyncSession, category: Category) -> bool:
-    """BR-14 seam: changes 04/06 ask transactions and budgets before deleting.
+    """BR-14 seam: ask transactions (and, from change 06, budgets) before deleting.
 
-    Neither table exists yet, so every category is deletable today and the
-    archive branch below only becomes exercisable once history can exist.
+    This helper stays the single seam for "does this category have history":
+    change 04 activates the transactions check, change 06 joins the budgets
+    check here. A referenced category is archived instead of physically
+    deleted, so past charts and reports keep their identity.
     """
-    return False
+    return bool(
+        await session.scalar(select(exists().where(Transaction.category_id == category.id)))
+    )
 
 
 async def _get_owned_category(
@@ -131,18 +136,20 @@ async def update_category(
     return _to_out(category)
 
 
-@router.delete("/{category_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{category_id}", response_model=None)
 async def delete_category(
     category_id: uuid.UUID,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-) -> Response:
+) -> Response | CategoryOut:
     category = await _get_owned_category(session, user, category_id)
     if await _has_history(session, category):
-        # BR-14 archive branch: past charts and reports stay intact; changes
-        # 04/06 make it exercisable and start answering 200 with the row.
+        # BR-14 archive branch (change-03 D4 contract): 200 with the archived
+        # category; the row and its history stay intact.
         category.is_active = False
-    else:
-        await session.delete(category)
+        await session.commit()
+        await session.refresh(category)
+        return _to_out(category)
+    await session.delete(category)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

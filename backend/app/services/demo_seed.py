@@ -1,18 +1,25 @@
 """Lazy, idempotent creation of the shared demo account (D7).
 
-The create branch seeds the demo user's starter data (default categories and
-the three representative accounts) in the same transaction as the user row.
-Changes 04-06 extend this function with demo transactions and budgets as those
-models arrive.
+The create branch seeds the demo user's starter data — default categories,
+the three representative accounts, and (since change 04) the deterministic
+multi-month transaction history — in the same transaction as the user row.
+Budgets still pend for change 06. The SELECT-first guard keeps the function
+idempotent by construction.
 """
 
 import secrets
+from calendar import monthrange
+from datetime import date
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.catalogs import DEMO_ACCOUNTS
+from app.core.catalogs import DEMO_ACCOUNTS, DEMO_TRANSACTIONS
 from app.core.security import hash_password
+from app.models.account import Account
+from app.models.category import Category
+from app.models.transaction import Transaction
 from app.models.user import User
 from app.services.user_seed import seed_starter_data
 
@@ -40,6 +47,44 @@ async def get_or_create_demo_user(session: AsyncSession) -> User:
     # SELECT-first guard above keeps the function idempotent by construction.
     await session.flush()
     await seed_starter_data(session, user, accounts=DEMO_ACCOUNTS)
+    await _seed_demo_transactions(session, user)
     await session.commit()
     await session.refresh(user)
     return user
+
+
+def _seed_date(today: date, months_ago: int, day: int) -> date:
+    """Move ``today`` back ``months_ago`` months, clamping the day to the month's
+    length (design D9) — e.g. day 30 lands on Feb 28."""
+    month_index = today.month - 1 - months_ago
+    year = today.year + month_index // 12
+    month = month_index % 12 + 1
+    return date(year, month, min(day, monthrange(year, month)[1]))
+
+
+async def _seed_demo_transactions(session: AsyncSession, user: User) -> None:
+    """Insert ``DEMO_TRANSACTIONS``, resolving names to ids in this same
+    transaction (design D9); no randomness, a reproducible catalog."""
+    accounts = {
+        account.name: account.id
+        for account in await session.scalars(select(Account).where(Account.user_id == user.id))
+    }
+    categories = {
+        category.name: category.id
+        for category in await session.scalars(
+            select(Category).where(Category.user_id == user.id)
+        )
+    }
+    today = date.today()
+    for seed in DEMO_TRANSACTIONS:
+        session.add(
+            Transaction(
+                user_id=user.id,
+                account_id=accounts[seed.account],
+                category_id=categories[seed.category],
+                type=seed.type,
+                amount=Decimal(seed.amount),
+                transaction_date=_seed_date(today, seed.months_ago, seed.day),
+                description=seed.description,
+            )
+        )

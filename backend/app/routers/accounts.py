@@ -4,7 +4,7 @@ import uuid
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +12,7 @@ from app.core.db import get_session
 from app.core.errors import account_name_taken, account_not_found
 from app.core.security import get_current_user
 from app.models.account import Account
+from app.models.transaction import Transaction
 from app.models.user import User
 from app.schemas.account import AccountIn, AccountOut, AccountUpdateIn
 from app.services.balances import current_balances
@@ -20,12 +21,14 @@ router = APIRouter(prefix="/api/accounts", tags=["accounts"])
 
 
 async def _has_history(session: AsyncSession, account: Account) -> bool:
-    """BR-10 seam: change 04 asks the transactions table before deleting.
+    """BR-10 seam: ask the transactions table before deleting (D8).
 
-    No movement data can exist yet, so every account is deletable today and the
-    archive branch below only becomes exercisable once transactions arrive.
+    A referenced account is archived instead of physically deleted, so its
+    movements stay intact and historical calculations keep working.
     """
-    return False
+    return bool(
+        await session.scalar(select(exists().where(Transaction.account_id == account.id)))
+    )
 
 
 async def _get_owned_account(
@@ -137,18 +140,20 @@ async def update_account(
     return _to_out(account, await _balance_of(session, user, account))
 
 
-@router.delete("/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{account_id}", response_model=None)
 async def delete_account(
     account_id: uuid.UUID,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-) -> Response:
+) -> Response | AccountOut:
     account = await _get_owned_account(session, user, account_id)
     if await _has_history(session, account):
-        # BR-10 archive branch: history stays intact; change 04 makes it
-        # exercisable and starts answering 200 with the archived account.
+        # BR-10 archive branch (change-03 D4 contract): 200 with the archived
+        # account; the row and its movements stay intact.
         account.is_active = False
-    else:
-        await session.delete(account)
+        await session.commit()
+        await session.refresh(account)
+        return _to_out(account, await _balance_of(session, user, account))
+    await session.delete(account)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
