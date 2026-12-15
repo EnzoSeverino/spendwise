@@ -1,0 +1,73 @@
+# Demo Account Specification
+
+## Purpose
+
+Gives visitors credential-free, one-click access to a shared demo account so they can explore SpendWise instantly, while guaranteeing that account stays read-only so every visitor sees the same intact data.
+
+## Requirements
+
+### Requirement: One-click demo access
+
+The system SHALL expose a public demo endpoint that requires no credentials and returns a session token and profile for the shared demo account, creating the demo account on first use so a fresh deployment is explorable out of the box.
+
+#### Scenario: Demo access on a fresh deployment
+
+- **WHEN** a client calls the demo endpoint against a database that has no demo account
+- **THEN** the system creates the demo account marked with a demo flag and responds with a session token and its profile
+
+#### Scenario: Repeated demo access reuses the account
+
+- **WHEN** the demo endpoint is called again after the demo account exists
+- **THEN** the system issues a new token for the same shared demo account without duplicating it
+
+#### Scenario: One-click entry from the UI
+
+- **WHEN** a visitor clicks the demo access button on the login screen
+- **THEN** the SPA obtains demo access without filling any form and enters the protected area in demo mode
+
+### Requirement: Demo account is not password-reachable
+
+The demo account SHALL NOT be usable through the regular login flow; it is reachable only through the demo endpoint.
+
+#### Scenario: Demo credentials never authenticate
+
+- **WHEN** a user attempts to log in with the demo account's email and any password
+- **THEN** the system responds with the generic invalid-credentials error
+
+### Requirement: Demo account is read-only
+
+While authenticated as the demo account, the system SHALL reject every attempt to create, modify, or delete data outside the auth endpoints, responding `403 Forbidden` with error code `DEMO_READ_ONLY`, while reads remain available.
+
+#### Scenario: Demo mutation is rejected
+
+- **WHEN** a request authenticated with the demo account's token sends a `POST`, `PUT`, `PATCH`, or `DELETE` to any non-auth API resource
+- **THEN** the system responds `403 Forbidden` with error code `DEMO_READ_ONLY` and performs no change
+
+#### Scenario: Demo reads still work
+
+- **WHEN** a request authenticated with the demo account's token performs a `GET`
+- **THEN** the system serves the response normally
+
+#### Scenario: Real users are unaffected
+
+- **WHEN** a request authenticated with a non-demo user's token sends a mutation to the same resource
+- **THEN** the request is processed without the read-only restriction
+
+#### Scenario: Auth endpoints are exempt
+
+- **WHEN** the demo account's token is used on an auth endpoint
+- **THEN** the read-only guard does not block the request
+
+### Requirement: Visible demo mode in the UI
+
+The SPA SHALL make demo mode visible while a demo session is active, stating that data is read-only and offering a path to create a free account.
+
+#### Scenario: Demo notice is shown
+
+- **WHEN** a visitor explores the app through the demo account
+- **THEN** the protected area displays a persistent notice that it is a read-only demo, with a link to the registration screen
+
+#### Scenario: Real users see no demo notice
+
+- **WHEN** a non-demo user is logged in
+- **THEN** the protected area shows no demo notice
