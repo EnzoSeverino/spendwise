@@ -1,0 +1,209 @@
+"""Month-scoped dashboard aggregation seam (design D2).
+
+Every aggregate derives from the owner's own transactions (BR-22..24): the
+month-window predicate over the indexed ``(user_id, transaction_date)``, the
+``services/balances.py`` seam for Balance Total (BR-08/BR-10), and one
+``GROUP BY`` query per aggregate. The router stays a thin HTTP edge.
+"""
+
+import uuid
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy import case, func, literal_column, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.account import Account
+from app.models.category import Category
+from app.models.transaction import Transaction
+from app.schemas.dashboard import (
+    CategoryDistributionItem,
+    DashboardCategoryDistributionOut,
+    DashboardEvolutionOut,
+    DashboardKpisOut,
+    EvolutionPoint,
+)
+from app.services.balances import current_balances
+
+ZERO = Decimal("0.00")
+
+
+def month_start(month: str) -> date:
+    """First calendar day of a ``YYYY-MM`` month."""
+    year, month_number = (int(part) for part in month.split("-"))
+    return date(year, month_number, 1)
+
+
+def next_month_start(month: str) -> date:
+    """First day of the month after ``month`` (December rolls over, D13)."""
+    year, month_number = (int(part) for part in month.split("-"))
+    if month_number == 12:
+        return date(year + 1, 1, 1)
+    return date(year, month_number + 1, 1)
+
+
+def evolution_months(month: str) -> list[str]:
+    """The six ``YYYY-MM`` keys ending at ``month``, chronological (BR-24)."""
+    year, month_number = (int(part) for part in month.split("-"))
+    keys: list[str] = []
+    for offset in range(5, -1, -1):
+        # 0-based month index, possibly negative: floor math rolls the year.
+        month_index = month_number - 1 - offset
+        window_year = year + month_index // 12
+        window_month = month_index % 12 + 1
+        keys.append(f"{window_year:04d}-{window_month:02d}")
+    return keys
+
+
+def previous_month(month: str) -> str:
+    """The ``YYYY-MM`` key before ``month`` (January rolls back, D13)."""
+    year, month_number = (int(part) for part in month.split("-"))
+    month_index = month_number - 2  # 0-based index of the previous month.
+    return f"{year + month_index // 12:04d}-{month_index % 12 + 1:02d}"
+
+
+async def month_sums(
+    session: AsyncSession, user_id: uuid.UUID, start: date, end: date
+) -> tuple[Decimal, Decimal]:
+    """Income and expense totals over ``[start, end)`` in one grouped query (D2)."""
+    rows = await session.execute(
+        select(Transaction.type, func.sum(Transaction.amount))
+        .where(
+            Transaction.user_id == user_id,
+            Transaction.transaction_date >= start,
+            Transaction.transaction_date < end,
+        )
+        .group_by(Transaction.type)
+    )
+    sums = {movement_type: total for movement_type, total in rows}
+    return sums.get("income", ZERO), sums.get("expense", ZERO)
+
+
+def variation(actual: Decimal, previous: Decimal) -> float | None:
+    """BR-23: percentage change against the previous month, no division by zero.
+
+    ``((actual - previous) / previous) * 100`` rounded to 2 decimals; ``null``
+    when the previous month is `0` and the current value is not (any sign — the
+    D3 generalization keeps negative savings safe); ``0`` when both are `0`.
+    """
+    if previous == 0:
+        return None if actual != 0 else 0.0
+    change = (actual - previous) / previous * 100
+    return float(change.quantize(Decimal("0.01")))
+
+
+async def balance_total(session: AsyncSession, user_id: uuid.UUID) -> tuple[Decimal, int]:
+    """BR-22: every account's current balance plus the active-account count.
+
+    Reuses ``current_balances`` as-is: archived accounts and movement-less
+    accounts are covered (BR-10/BR-22).
+    """
+    balances = await current_balances(session, user_id)
+    total = sum(balances.values(), ZERO)
+    active_accounts = await session.scalar(
+        select(func.count())
+        .select_from(Account)
+        .where(Account.user_id == user_id, Account.is_active.is_(True))
+    )
+    return total, active_accounts or 0
+
+
+async def kpis(session: AsyncSession, user_id: uuid.UUID, month: str) -> DashboardKpisOut:
+    """BR-22 KPIs for ``month`` with the BR-23 variations (design D3)."""
+    start = month_start(month)
+    end = next_month_start(month)
+    previous_start = month_start(previous_month(month))
+    income, expense = await month_sums(session, user_id, start, end)
+    previous_income, previous_expense = await month_sums(session, user_id, previous_start, start)
+    savings = income - expense
+    previous_savings = previous_income - previous_expense
+    total, active_accounts = await balance_total(session, user_id)
+    return DashboardKpisOut(
+        month=month,
+        balance_total=total,
+        active_accounts=active_accounts,
+        income=income,
+        expense=expense,
+        savings=savings,
+        income_variation=variation(income, previous_income),
+        expense_variation=variation(expense, previous_expense),
+        savings_variation=variation(savings, previous_savings),
+    )
+
+
+async def evolution(session: AsyncSession, user_id: uuid.UUID, month: str) -> DashboardEvolutionOut:
+    """BR-24: the continuous six-month series ending at ``month``.
+
+    One ``GROUP BY to_char(transaction_date, 'YYYY-MM')`` query (D2) over the
+    window, then Python stitches explicit zero entries onto the calendar so
+    months without movements never break the chart line.
+    """
+    keys = evolution_months(month)
+    window_start = month_start(keys[0])
+    window_end = next_month_start(month)
+    # The format string must be an inline literal: as a bind parameter the
+    # SELECT and GROUP BY renderings differ and PostgreSQL rejects the grouping.
+    month_key = func.to_char(Transaction.transaction_date, literal_column("'YYYY-MM'"))
+    rows = await session.execute(
+        select(
+            month_key,
+            func.sum(case((Transaction.type == "income", Transaction.amount))),
+            func.sum(case((Transaction.type == "expense", Transaction.amount))),
+        )
+        .where(
+            Transaction.user_id == user_id,
+            Transaction.transaction_date >= window_start,
+            Transaction.transaction_date < window_end,
+        )
+        .group_by(month_key)
+    )
+    totals = {key: (income or ZERO, expense or ZERO) for key, income, expense in rows}
+    series = []
+    for key in keys:
+        income, expense = totals.get(key, (ZERO, ZERO))
+        series.append(EvolutionPoint(month=key, income=income, expense=expense))
+    return DashboardEvolutionOut(month=month, series=series)
+
+
+async def expenses_by_category(
+    session: AsyncSession, user_id: uuid.UUID, month: str
+) -> DashboardCategoryDistributionOut:
+    """BR-22 distribution: expenses grouped by category, biggest slice first.
+
+    Percentages are display-level: ``amount / total * 100`` rounded to 2
+    decimals (D2/D4) and may not sum to exactly 100 after rounding.
+    """
+    start = month_start(month)
+    end = next_month_start(month)
+    rows = await session.execute(
+        select(
+            Category.id,
+            Category.name,
+            Category.color,
+            Category.icon_key,
+            func.sum(Transaction.amount).label("amount"),
+        )
+        .join(Category, Transaction.category_id == Category.id)
+        .where(
+            Transaction.user_id == user_id,
+            Transaction.type == "expense",
+            Transaction.transaction_date >= start,
+            Transaction.transaction_date < end,
+        )
+        .group_by(Category.id, Category.name, Category.color, Category.icon_key)
+        .order_by(func.sum(Transaction.amount).desc())
+    )
+    rows = list(rows)
+    total = sum((amount for *_, amount in rows), ZERO)
+    items = [
+        CategoryDistributionItem(
+            category_id=category_id,
+            name=name,
+            color=color,
+            icon_key=icon_key,
+            amount=amount,
+            percentage=round(float(amount / total * 100), 2) if total else 0.0,
+        )
+        for category_id, name, color, icon_key, amount in rows
+    ]
+    return DashboardCategoryDistributionOut(month=month, items=items)

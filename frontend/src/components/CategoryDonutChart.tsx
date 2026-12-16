@@ -1,0 +1,81 @@
+import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts'
+import type { CategoryDistributionItem } from '../api/dashboard'
+import { formatARS } from '../lib/format'
+
+/** Ordered §2.6 segment palette; slices beyond the eighth wrap around. */
+const PALETTE = ['#4648D4', '#6B38D4', '#00885D', '#8455EF', '#C0C1FF', '#4EDEA3', '#F59E0B', '#94A3B8']
+
+function formatPercentage(percentage: number): string {
+  return `${new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 }).format(percentage)}%`
+}
+
+interface CategoryDonutChartProps {
+  items: CategoryDistributionItem[]
+  /** The month's expense total, centered in the ring. */
+  total: number
+}
+
+/** Expense distribution donut (DESIGN.md §2.6): pure presentation, no fetching. */
+export function CategoryDonutChart({ items, total }: CategoryDonutChartProps) {
+  return (
+    <div>
+      {items.length === 0 ? (
+        <div className="flex h-44 items-center justify-center">
+          <p className="max-w-[200px] text-center text-[13px] text-[#464554]">
+            No hay gastos para distribuir en este mes
+          </p>
+        </div>
+      ) : (
+        <div className="mx-auto h-44 w-44">
+          <div className="relative h-full w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={items}
+                  dataKey="amount"
+                  nameKey="name"
+                  innerRadius={68}
+                  outerRadius={88}
+                  stroke="#FFFFFF"
+                  strokeWidth={1}
+                  isAnimationActive={false}
+                >
+                  {items.map((item, index) => (
+                    <Cell key={item.category_id} fill={PALETTE[index % PALETTE.length]} />
+                  ))}
+                </Pie>
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <p className="text-[12px] text-[#464554]">Total</p>
+              <p className="whitespace-nowrap font-display text-lg font-bold tabular-nums text-[#171B26]">
+                $ {formatARS(total)}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {items.length > 0 && (
+        // Two columns where the panel is wide (stacked panels, mobile); one
+        // column at lg where the 4/12 panel would truncate category names.
+        <div className="mt-5 grid grid-cols-2 gap-x-5 gap-y-2 lg:grid-cols-1">
+          {items.map((item, index) => (
+            <div key={item.category_id} className="flex items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: PALETTE[index % PALETTE.length] }}
+                />
+                <span className="truncate text-[12px] font-medium text-[#171B26]">{item.name}</span>
+              </span>
+              <span className="shrink-0 text-[12px] font-semibold tabular-nums text-[#464554]">
+                {formatPercentage(item.percentage)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

@@ -36,7 +36,7 @@ export function AccountSummaryCard({ account, onSelect, children }: AccountSumma
         </div>
         {children}
       </div>
-      <p className="mt-3 whitespace-nowrap text-2xl font-bold tabular-nums text-[#171B26]">
+      <p className="mt-3 whitespace-nowrap font-display text-2xl font-bold tabular-nums text-[#171B26]">
         ${formatARS(account.current_balance)}
       </p>
     </article>

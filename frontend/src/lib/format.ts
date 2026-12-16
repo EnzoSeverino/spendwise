@@ -21,3 +21,31 @@ export function formatTransactionDate(iso: string): string {
   const monthLabel = part('month').replace(/\./g, '')
   return `${part('day')} ${monthLabel.charAt(0).toUpperCase()}${monthLabel.slice(1)} ${part('year')}`
 }
+
+/** Signed es-AR variation for pills, e.g. `+8,4` / `-4,2` — the pill adds `%`. */
+export function formatVariation(value: number): string {
+  const magnitude = new Intl.NumberFormat('es-AR', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(Math.abs(value))
+  const sign = value > 0 ? '+' : value < 0 ? '-' : ''
+  return `${sign}${magnitude}`
+}
+
+/** Compact ARS tick label for chart axes (DESIGN.md §3.3: `$350k`, `$1,4M`). */
+export function formatCompactARS(value: number): string {
+  const sign = value < 0 ? '-' : ''
+  const magnitude = Math.abs(value)
+  const oneDecimal = (amount: number) =>
+    new Intl.NumberFormat('es-AR', {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    }).format(amount)
+  if (magnitude >= 1_000_000) {
+    return `${sign}$${oneDecimal(magnitude / 1_000_000)}M`
+  }
+  if (magnitude >= 1_000) {
+    return `${sign}$${Math.round(magnitude / 1_000)}k`
+  }
+  return `${sign}$${Math.round(magnitude)}`
+}

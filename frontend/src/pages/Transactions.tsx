@@ -19,6 +19,7 @@ import { CategoryIcon } from '../components/CategoryIcon'
 import { EntityLogo } from '../components/EntityLogo'
 import { Modal } from '../components/Modal'
 import { formatARS, formatTransactionDate } from '../lib/format'
+import { monthOptions } from '../lib/months'
 
 const TYPE_OPTIONS: { value: 'all' | 'income' | 'expense'; label: string }[] = [
   { value: 'all', label: 'Todos' },
@@ -44,22 +45,6 @@ function todayISO(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
     now.getDate(),
   ).padStart(2, '0')}`
-}
-
-/** Last 12 calendar months, newest first (design D12 / §5.7 month options). */
-function monthOptions(): { value: string; label: string }[] {
-  const options: { value: string; label: string }[] = []
-  const now = new Date()
-  for (let offset = 0; offset < 12; offset += 1) {
-    const date = new Date(now.getFullYear(), now.getMonth() - offset, 1)
-    const value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
-    const label = new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' })
-      .format(date)
-      .replace(' de ', ' ')
-      .replace(/^\w/, (letter) => letter.toUpperCase())
-    options.push({ value, label })
-  }
-  return options
 }
 
 const FIELD_CLASSES =
@@ -332,7 +317,7 @@ export default function Transactions() {
   }
 
   const page = transactions.data
-  const monthChoices = monthOptions()
+  const monthChoices = monthOptions(12)
   const totalPages = page !== undefined ? Math.max(1, Math.ceil(page.total / page.page_size)) : 1
 
   return (

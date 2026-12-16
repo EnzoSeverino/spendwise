@@ -4,7 +4,7 @@ import { useAuth } from './auth/store'
 import AppLayout from './components/AppLayout'
 import Accounts from './pages/Accounts'
 import Categories from './pages/Categories'
-import DashboardPlaceholder from './pages/DashboardPlaceholder'
+import Dashboard from './pages/Dashboard'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import SectionPlaceholder from './pages/SectionPlaceholder'
@@ -34,7 +34,7 @@ export function AppRoutes() {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
-        <Route path="/dashboard" element={<DashboardPlaceholder />} />
+        <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/accounts" element={<Accounts />} />
         <Route path="/categories" element={<Categories />} />
         <Route path="/transactions" element={<Transactions />} />

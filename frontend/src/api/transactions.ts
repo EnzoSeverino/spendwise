@@ -51,6 +51,8 @@ export interface TransactionFilters {
   account_id: string | null
   /** Calendar month as `YYYY-MM`. */
   month: string | null
+  /** Optional page size (the dashboard's "Últimas transacciones" asks for 5). */
+  page_size?: number
 }
 
 interface TransactionPagePayload {
@@ -81,11 +83,12 @@ export function transactionsKey(filters: TransactionFilters) {
 function toQuery(filters: TransactionFilters): Record<string, string | number> {
   const query: Record<string, string | number> = {}
   if (filters.page > 1) query.page = filters.page
-  if (filters.search !== '') query.search = filters.search
-  if (filters.type !== 'all') query.type = filters.type
-  if (filters.category_id !== null) query.category_id = filters.category_id
-  if (filters.account_id !== null) query.account_id = filters.account_id
-  if (filters.month !== null) query.month = filters.month
+  if (filters.search) query.search = filters.search
+  if (filters.type && filters.type !== 'all') query.type = filters.type
+  if (filters.category_id) query.category_id = filters.category_id
+  if (filters.account_id) query.account_id = filters.account_id
+  if (filters.month) query.month = filters.month
+  if (filters.page_size !== undefined) query.page_size = filters.page_size
   return query
 }
 
@@ -115,9 +118,11 @@ export function useCreateTransaction() {
         }),
       ),
     onSuccess: () => {
-      // Every filter window and the account balances go stale on a movement.
+      // Every filter window, the account balances and the dashboard aggregates
+      // go stale on a movement (D6).
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
       queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 }
@@ -135,6 +140,7 @@ export function useUpdateTransaction() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
       queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 }
@@ -146,6 +152,7 @@ export function useDeleteTransaction() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
       queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 }
