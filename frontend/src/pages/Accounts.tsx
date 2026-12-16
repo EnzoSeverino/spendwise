@@ -12,6 +12,7 @@ import {
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/store'
 import { ACCOUNT_TYPE_LABELS, AccountSummaryCard } from '../components/AccountSummaryCard'
+import { DemoNotice } from '../components/DemoNotice'
 import { EntityLogo, ACCOUNT_ICON_KEYS } from '../components/EntityLogo'
 import { Modal } from '../components/Modal'
 
@@ -26,6 +27,8 @@ interface AccountFormProps {
   initial: AccountInput
   submitLabel: string
   isPending: boolean
+  /** D11: demo sessions explore the form but never submit. */
+  isDemo: boolean
   error: string | null
   onSubmit: (input: AccountInput) => void
   onClose: () => void
@@ -36,6 +39,7 @@ function AccountForm({
   initial,
   submitLabel,
   isPending,
+  isDemo,
   error,
   onSubmit,
   onClose,
@@ -47,12 +51,15 @@ function AccountForm({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    // D11: the demo submit path is a no-op — not even Enter can fire a request.
+    if (isDemo) return
     onSubmit({ name, type, icon_key: iconKey, initial_balance: balance })
   }
 
   return (
     <Modal title={title} onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
+        <DemoNotice />
         {error !== null && (
           <p
             role="alert"
@@ -72,7 +79,7 @@ function AccountForm({
             required
             value={name}
             onChange={(event) => setName(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
+            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 md:py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
           />
         </div>
 
@@ -84,7 +91,7 @@ function AccountForm({
             id="account-type"
             value={type}
             onChange={(event) => setType(event.target.value as AccountType)}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
+            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 md:py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
           >
             {ACCOUNT_TYPES.map((option) => (
               <option key={option} value={option}>
@@ -104,7 +111,7 @@ function AccountForm({
                 onClick={() => setIconKey(key)}
                 aria-pressed={key === iconKey}
                 aria-label={key}
-                className={`flex h-10 items-center justify-center rounded-lg border ${
+                className={`flex h-10 min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border md:min-h-0 md:min-w-0 ${
                   key === iconKey
                     ? 'border-[#4648D4] bg-[#E1E0FF]'
                     : 'border-slate-200 bg-white hover:border-[#4648D4]'
@@ -131,7 +138,7 @@ function AccountForm({
               required
               value={balance}
               onChange={(event) => setBalance(event.target.value)}
-              className="w-full rounded-lg border-0 px-2 py-2 text-slate-900 focus:outline-none"
+              className="w-full rounded-lg border-0 px-2 py-3 md:py-2 text-slate-900 focus:outline-none"
             />
           </div>
         </div>
@@ -140,14 +147,14 @@ function AccountForm({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            className="rounded-lg border border-slate-300 px-4 py-3 md:py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             Cancelar
           </button>
           <button
             type="submit"
-            disabled={isPending}
-            className="rounded-lg bg-[#6063EE] px-4 py-2 text-sm font-semibold text-white hover:bg-[#4A4DD4] disabled:opacity-60"
+            disabled={isPending || isDemo}
+            className="rounded-lg bg-[#6063EE] px-4 py-3 md:py-2 text-sm font-semibold text-white hover:bg-[#4A4DD4] disabled:opacity-60"
           >
             {isPending ? 'Guardando…' : submitLabel}
           </button>
@@ -188,6 +195,8 @@ export default function Accounts() {
 
   const handleDelete = () => {
     if (deleting === null) return
+    // D11: demo confirmations never fire a mutation.
+    if (isDemo) return
     deleteAccount.mutate(deleting.id, {
       onSuccess: (archived) => {
         setDeleting(null)
@@ -217,7 +226,7 @@ export default function Accounts() {
           <button
             type="button"
             onClick={() => setArchiveNotice(null)}
-            className="shrink-0 rounded-lg p-1 text-[#006C49] hover:bg-[#6FFBBE]/40"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg p-1 md:h-auto md:w-auto text-[#006C49] hover:bg-[#6FFBBE]/40"
             aria-label="Cerrar aviso"
           >
             <X size={16} />
@@ -236,51 +245,47 @@ export default function Accounts() {
         <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {accounts.map((account) => (
             <AccountSummaryCard key={account.id} account={account}>
-              {!isDemo && (
-                <div className="flex shrink-0 gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      createAccount.reset()
-                      updateAccount.reset()
-                      setEditing(account)
-                    }}
-                    className="rounded-lg p-1.5 text-[#464554] hover:bg-[#F2F3FF]"
-                    title="Editar cuenta"
-                    aria-label={`Editar ${account.name}`}
-                  >
-                    <Pencil size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeleting(account)}
-                    className="rounded-lg p-1.5 text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
-                    title="Eliminar cuenta"
-                    aria-label={`Eliminar ${account.name}`}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              )}
+              <div className="flex shrink-0 gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    createAccount.reset()
+                    updateAccount.reset()
+                    setEditing(account)
+                  }}
+                  className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#F2F3FF]"
+                  title="Editar cuenta"
+                  aria-label={`Editar ${account.name}`}
+                >
+                  <Pencil size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeleting(account)}
+                  className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
+                  title="Eliminar cuenta"
+                  aria-label={`Eliminar ${account.name}`}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
             </AccountSummaryCard>
           ))}
 
-          {!isDemo && (
-            <button
-              type="button"
-              onClick={() => {
-                createAccount.reset()
-                updateAccount.reset()
-                setCreating(true)
-              }}
-              className="flex min-h-[136px] flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-[#C7C4D7]/70 bg-white/60 p-4 text-sm font-semibold text-[#464554] hover:border-[#4648D4] hover:bg-[#E1E0FF]/20 hover:text-[#4648D4]"
-            >
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#EBEDFC]">
-                <Plus size={20} />
-              </span>
-              Agregar cuenta
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              createAccount.reset()
+              updateAccount.reset()
+              setCreating(true)
+            }}
+            className="flex min-h-[136px] flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-[#C7C4D7]/70 bg-white/60 p-4 text-sm font-semibold text-[#464554] hover:border-[#4648D4] hover:bg-[#E1E0FF]/20 hover:text-[#4648D4]"
+          >
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#EBEDFC]">
+              <Plus size={20} />
+            </span>
+            Agregar cuenta
+          </button>
         </div>
       )}
 
@@ -289,6 +294,7 @@ export default function Accounts() {
           title={editing !== null ? 'Editar cuenta' : 'Agregar cuenta'}
           submitLabel={editing !== null ? 'Guardar cambios' : 'Crear cuenta'}
           isPending={createAccount.isPending || updateAccount.isPending}
+          isDemo={isDemo}
           error={
             editing !== null
               ? updateAccount.error !== null
@@ -319,6 +325,9 @@ export default function Accounts() {
             ¿Eliminar la cuenta <strong>{deleting.name}</strong>? Solo es posible si todavía no
             tiene movimientos.
           </p>
+          <div className="mt-3">
+            <DemoNotice />
+          </div>
           {deleteAccount.error !== null && (
             <p
               role="alert"
@@ -331,15 +340,15 @@ export default function Accounts() {
             <button
               type="button"
               onClick={() => setDeleting(null)}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              className="rounded-lg border border-slate-300 px-4 py-3 md:py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancelar
             </button>
             <button
               type="button"
               onClick={handleDelete}
-              disabled={deleteAccount.isPending}
-              className="rounded-lg bg-[#BA1A1A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#93000A] disabled:opacity-60"
+              disabled={deleteAccount.isPending || isDemo}
+              className="rounded-lg bg-[#BA1A1A] px-4 py-3 md:py-2 text-sm font-semibold text-white hover:bg-[#93000A] disabled:opacity-60"
             >
               {deleteAccount.isPending ? 'Eliminando…' : 'Eliminar'}
             </button>

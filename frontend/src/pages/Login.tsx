@@ -69,7 +69,7 @@ export default function Login() {
               autoComplete="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 md:py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
             />
           </div>
 
@@ -84,7 +84,7 @@ export default function Login() {
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 md:py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
             />
           </div>
 
@@ -113,6 +113,12 @@ export default function Login() {
           ¿No tienes cuenta?{' '}
           <Link to="/register" className="font-semibold text-[#6063EE] hover:underline">
             Crear cuenta gratis
+          </Link>
+        </p>
+
+        <p className="mt-4 text-center text-sm">
+          <Link to="/" className="text-slate-500 hover:underline">
+            Volver al inicio
           </Link>
         </p>
       </div>

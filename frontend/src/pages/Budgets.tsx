@@ -9,8 +9,10 @@ import {
   type BudgetInput,
 } from '../api/budgets'
 import { ApiError } from '../api/client'
+import { useAuth } from '../auth/store'
 import { BudgetFormModal } from '../components/BudgetFormModal'
 import { BudgetProgressBar } from '../components/BudgetProgressBar'
+import { DemoNotice } from '../components/DemoNotice'
 import { Modal } from '../components/Modal'
 import { MonthSelector } from '../components/MonthSelector'
 import { monthLabel } from '../lib/months'
@@ -25,6 +27,8 @@ function errorMessage(error: unknown): string {
 }
 
 export default function Budgets() {
+  const { user } = useAuth()
+  const isDemo = user?.is_demo === true
   const [month, setMonth] = useState(currentMonth)
   const budgets = useBudgets(month)
   const createBudget = useCreateBudget()
@@ -53,6 +57,8 @@ export default function Budgets() {
 
   const handleDelete = () => {
     if (deleting === null) return
+    // D11: demo confirmations never fire a mutation.
+    if (isDemo) return
     deleteBudget.mutate(deleting.id, {
       onSuccess: () => {
         setDeleting(null)
@@ -82,12 +88,12 @@ export default function Budgets() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <MonthSelector month={month} onChange={setMonth} />
-          {/* Demo visitors keep the controls: mutations are blocked by the
-              middleware and the read-only error surfaces on the form (D11). */}
+          {/* Demo visitors keep the controls: the form disables its save and
+              never fires a mutation (D11). */}
           <button
             type="button"
             onClick={openCreate}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-2.5 text-[14px] font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-3 text-[14px] md:py-2.5 font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95"
           >
             <Plus size={18} />
             Nuevo presupuesto
@@ -118,7 +124,7 @@ export default function Budgets() {
           <button
             type="button"
             onClick={openCreate}
-            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-2.5 text-[14px] font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95"
+            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-3 text-[14px] md:py-2.5 font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95"
           >
             <Plus size={18} />
             Crear mi primer presupuesto
@@ -141,7 +147,7 @@ export default function Budgets() {
                     updateBudget.reset()
                     setEditing(budget)
                   }}
-                  className="rounded-lg p-1.5 text-[#464554] hover:bg-[#E1E0FF]/40 hover:text-[#4648D4]"
+                  className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#E1E0FF]/40 hover:text-[#4648D4]"
                   title="Editar presupuesto"
                   aria-label={`Editar presupuesto de ${budget.category.name}`}
                 >
@@ -150,7 +156,7 @@ export default function Budgets() {
                 <button
                   type="button"
                   onClick={() => setDeleting(budget)}
-                  className="rounded-lg p-1.5 text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
+                  className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
                   title="Eliminar presupuesto"
                   aria-label={`Eliminar presupuesto de ${budget.category.name}`}
                 >
@@ -167,6 +173,7 @@ export default function Budgets() {
           month={month}
           budget={editing}
           isPending={createBudget.isPending || updateBudget.isPending}
+          isDemo={isDemo}
           error={editing !== null ? updateBudget.error : createBudget.error}
           onSubmit={editing !== null ? handleUpdate : handleCreate}
           onClose={closeForm}
@@ -179,6 +186,9 @@ export default function Budgets() {
             ¿Eliminar el presupuesto de <strong>{deleting.category.name}</strong> de{' '}
             {monthLabel(deleting.month)}? Esta acción no se puede deshacer.
           </p>
+          <div className="mt-3">
+            <DemoNotice />
+          </div>
           {deleteBudget.error !== null && (
             <p
               role="alert"
@@ -191,15 +201,15 @@ export default function Budgets() {
             <button
               type="button"
               onClick={() => setDeleting(null)}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              className="rounded-lg border border-slate-300 px-4 py-3 md:py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancelar
             </button>
             <button
               type="button"
               onClick={handleDelete}
-              disabled={deleteBudget.isPending}
-              className="rounded-lg bg-[#BA1A1A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#93000A] disabled:opacity-60"
+              disabled={deleteBudget.isPending || isDemo}
+              className="rounded-lg bg-[#BA1A1A] px-4 py-3 md:py-2 text-sm font-semibold text-white hover:bg-[#93000A] disabled:opacity-60"
             >
               {deleteBudget.isPending ? 'Eliminando…' : 'Eliminar'}
             </button>

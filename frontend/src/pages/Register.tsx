@@ -62,7 +62,7 @@ export default function Register() {
               autoComplete="name"
               value={fullName}
               onChange={(event) => setFullName(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 md:py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
             />
           </div>
 
@@ -77,7 +77,7 @@ export default function Register() {
               autoComplete="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 md:py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
             />
           </div>
 
@@ -93,7 +93,7 @@ export default function Register() {
               autoComplete="new-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 md:py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
             />
             <p className="mt-1 text-xs text-slate-500">Mínimo 8 caracteres.</p>
           </div>
@@ -111,6 +111,12 @@ export default function Register() {
           ¿Ya tienes cuenta?{' '}
           <Link to="/login" className="font-semibold text-[#6063EE] hover:underline">
             Iniciar sesión
+          </Link>
+        </p>
+
+        <p className="mt-4 text-center text-sm">
+          <Link to="/" className="text-slate-500 hover:underline">
+            Volver al inicio
           </Link>
         </p>
       </div>

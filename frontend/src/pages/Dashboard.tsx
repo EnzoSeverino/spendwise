@@ -78,7 +78,7 @@ export default function Dashboard() {
           <button
             type="button"
             onClick={() => navigate('/transactions')}
-            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-2.5 text-[14px] font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95"
+            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-3 text-[14px] md:py-2.5 font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95"
           >
             <Plus size={18} />
             Cargar mi primer movimiento

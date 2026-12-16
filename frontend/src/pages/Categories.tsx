@@ -11,6 +11,7 @@ import {
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/store'
 import { CategoryIcon, CATEGORY_ICON_KEYS } from '../components/CategoryIcon'
+import { DemoNotice } from '../components/DemoNotice'
 import { Modal } from '../components/Modal'
 
 const GROUPS: Array<{ type: CategoryType; title: string }> = [
@@ -47,6 +48,8 @@ interface CategoryFormProps {
   typeFixed: boolean
   submitLabel: string
   isPending: boolean
+  /** D11: demo sessions explore the form but never submit. */
+  isDemo: boolean
   error: string | null
   onSubmit: (input: {
     name: string
@@ -63,6 +66,7 @@ function CategoryForm({
   typeFixed,
   submitLabel,
   isPending,
+  isDemo,
   error,
   onSubmit,
   onClose,
@@ -74,12 +78,15 @@ function CategoryForm({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    // D11: the demo submit path is a no-op — not even Enter can fire a request.
+    if (isDemo) return
     onSubmit({ name, type, color, icon_key: iconKey })
   }
 
   return (
     <Modal title={title} onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
+        <DemoNotice />
         {error !== null && (
           <p
             role="alert"
@@ -99,7 +106,7 @@ function CategoryForm({
             required
             value={name}
             onChange={(event) => setName(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
+            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 md:py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
           />
         </div>
 
@@ -112,7 +119,7 @@ function CategoryForm({
             value={type}
             disabled={typeFixed}
             onChange={(event) => setType(event.target.value as CategoryType)}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
+            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 md:py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
           >
             <option value="expense">{TYPE_LABELS.expense}</option>
             <option value="income">{TYPE_LABELS.income}</option>
@@ -134,7 +141,7 @@ function CategoryForm({
                 onClick={() => setColor(swatch)}
                 aria-pressed={swatch === color}
                 aria-label={swatch}
-                className={`h-8 w-8 rounded-full border-2 ${
+                className={`min-h-[44px] min-w-[44px] h-8 w-8 rounded-full border-2 md:min-h-0 md:min-w-0 ${
                   swatch === color ? 'border-[#171B26]' : 'border-transparent'
                 }`}
                 style={{ backgroundColor: swatch }}
@@ -153,7 +160,7 @@ function CategoryForm({
                 onClick={() => setIconKey(key)}
                 aria-pressed={key === iconKey}
                 aria-label={key}
-                className={`flex h-10 items-center justify-center rounded-lg border ${
+                className={`flex h-10 min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border md:min-h-0 md:min-w-0 ${
                   key === iconKey
                     ? 'border-[#4648D4] bg-[#E1E0FF]'
                     : 'border-slate-200 bg-white hover:border-[#4648D4]'
@@ -169,14 +176,14 @@ function CategoryForm({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            className="rounded-lg border border-slate-300 px-4 py-3 md:py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             Cancelar
           </button>
           <button
             type="submit"
-            disabled={isPending}
-            className="rounded-lg bg-[#6063EE] px-4 py-2 text-sm font-semibold text-white hover:bg-[#4A4DD4] disabled:opacity-60"
+            disabled={isPending || isDemo}
+            className="rounded-lg bg-[#6063EE] px-4 py-3 md:py-2 text-sm font-semibold text-white hover:bg-[#4A4DD4] disabled:opacity-60"
           >
             {isPending ? 'Guardando…' : submitLabel}
           </button>
@@ -234,6 +241,8 @@ export default function Categories() {
 
   const handleDelete = () => {
     if (deleting === null) return
+    // D11: demo confirmations never fire a mutation.
+    if (isDemo) return
     deleteCategory.mutate(deleting.id, {
       onSuccess: (archived) => {
         setDeleting(null)
@@ -263,7 +272,7 @@ export default function Categories() {
           <button
             type="button"
             onClick={() => setArchiveNotice(null)}
-            className="shrink-0 rounded-lg p-1 text-[#006C49] hover:bg-[#6FFBBE]/40"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg p-1 md:h-auto md:w-auto text-[#006C49] hover:bg-[#6FFBBE]/40"
             aria-label="Cerrar aviso"
           >
             <X size={16} />
@@ -294,20 +303,18 @@ export default function Categories() {
                       {group.length}
                     </span>
                   </h2>
-                  {!isDemo && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        createCategory.reset()
-                        updateCategory.reset()
-                        setCreatingIn(type)
-                      }}
-                      className="flex items-center gap-1.5 rounded-lg border border-[#C7C4D7]/70 px-3 py-1.5 text-sm font-semibold text-[#4648D4] hover:bg-[#E1E0FF]/30"
-                    >
-                      <Plus size={16} />
-                      Agregar
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      createCategory.reset()
+                      updateCategory.reset()
+                      setCreatingIn(type)
+                    }}
+                    className="flex items-center gap-1.5 rounded-lg border border-[#C7C4D7]/70 px-3 py-3 md:py-1.5 text-sm font-semibold text-[#4648D4] hover:bg-[#E1E0FF]/30"
+                  >
+                    <Plus size={16} />
+                    Agregar
+                  </button>
                 </div>
 
                 <ul className="mt-3 divide-y divide-[#C7C4D7]/30 rounded-xl border border-[#C7C4D7]/40 bg-white shadow-sm">
@@ -322,32 +329,30 @@ export default function Categories() {
                           {TYPE_LABELS[category.type]} · {category.icon_key}
                         </p>
                       </div>
-                      {!isDemo && (
-                        <div className="flex shrink-0 gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              createCategory.reset()
-                              updateCategory.reset()
-                              setEditing(category)
-                            }}
-                            className="rounded-lg p-1.5 text-[#464554] hover:bg-[#F2F3FF]"
-                            title="Editar categoría"
-                            aria-label={`Editar ${category.name}`}
-                          >
-                            <Pencil size={16} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleting(category)}
-                            className="rounded-lg p-1.5 text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
-                            title="Eliminar categoría"
-                            aria-label={`Eliminar ${category.name}`}
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
-                      )}
+                      <div className="flex shrink-0 gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            createCategory.reset()
+                            updateCategory.reset()
+                            setEditing(category)
+                          }}
+                          className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#F2F3FF]"
+                          title="Editar categoría"
+                          aria-label={`Editar ${category.name}`}
+                        >
+                          <Pencil size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleting(category)}
+                          className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
+                          title="Eliminar categoría"
+                          aria-label={`Eliminar ${category.name}`}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -363,6 +368,7 @@ export default function Categories() {
           submitLabel={editing !== null ? 'Guardar cambios' : 'Crear categoría'}
           typeFixed={editing !== null}
           isPending={createCategory.isPending || updateCategory.isPending}
+          isDemo={isDemo}
           error={
             editing !== null
               ? updateCategory.error !== null
@@ -398,6 +404,9 @@ export default function Categories() {
             ¿Eliminar la categoría <strong>{deleting.name}</strong>? Solo es posible si todavía no
             tiene transacciones ni presupuestos.
           </p>
+          <div className="mt-3">
+            <DemoNotice />
+          </div>
           {deleteCategory.error !== null && (
             <p
               role="alert"
@@ -410,15 +419,15 @@ export default function Categories() {
             <button
               type="button"
               onClick={() => setDeleting(null)}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              className="rounded-lg border border-slate-300 px-4 py-3 md:py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancelar
             </button>
             <button
               type="button"
               onClick={handleDelete}
-              disabled={deleteCategory.isPending}
-              className="rounded-lg bg-[#BA1A1A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#93000A] disabled:opacity-60"
+              disabled={deleteCategory.isPending || isDemo}
+              className="rounded-lg bg-[#BA1A1A] px-4 py-3 md:py-2 text-sm font-semibold text-white hover:bg-[#93000A] disabled:opacity-60"
             >
               {deleteCategory.isPending ? 'Eliminando…' : 'Eliminar'}
             </button>

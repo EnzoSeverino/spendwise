@@ -4,3 +4,19 @@
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
 }
+
+/* DESIGN.md §7.2 / D8: one global keyboard-focus ring — indigo #6366F1 over a
+   2px white offset. The plain box-shadow serves elements without shadow
+   utilities; the ring custom properties feed Tailwind's shadow composition so
+   elements carrying `shadow-*` or `ring-*` utilities keep their own shadows and
+   still show the same focus token (their utilities simply override these). */
+@layer base {
+  :focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    --tw-ring-offset-width: 2px;
+    --tw-ring-offset-shadow: 0 0 0 2px #ffffff;
+    --tw-ring-shadow: 0 0 0 4px #6366f1;
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #6366f1;
+  }
+}

@@ -27,7 +27,7 @@ export function Modal({ title, onClose, children }: ModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[#464554] hover:bg-[#F2F3FF]"
+            className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#F2F3FF]"
             aria-label="Cerrar"
           >
             <X size={18} />

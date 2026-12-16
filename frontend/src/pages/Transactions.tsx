@@ -16,6 +16,7 @@ import { useAuth } from '../auth/store'
 import { AccountBadge } from '../components/AccountBadge'
 import { AccountSummaryCard } from '../components/AccountSummaryCard'
 import { CategoryIcon } from '../components/CategoryIcon'
+import { DemoNotice } from '../components/DemoNotice'
 import { EntityLogo } from '../components/EntityLogo'
 import { Modal } from '../components/Modal'
 import { formatARS, formatTransactionDate } from '../lib/format'
@@ -49,7 +50,7 @@ function todayISO(): string {
 
 const FIELD_CLASSES =
   'w-full rounded-lg border border-[#C7C4D7]/50 bg-white text-[14px] text-[#171B26] placeholder:text-[#767586] focus:border-[#6366F1] focus:outline-none focus:ring-[3px] focus:ring-[#6366F1]/15'
-const SELECT_CLASSES = `${FIELD_CLASSES} py-2 pl-3 pr-9`
+const SELECT_CLASSES = `${FIELD_CLASSES} py-3 md:py-2 pl-3 pr-9`
 
 interface TransactionFormProps {
   title: string
@@ -58,6 +59,8 @@ interface TransactionFormProps {
   accounts: Account[]
   submitLabel: string
   isPending: boolean
+  /** D11: demo sessions explore the form but never submit. */
+  isDemo: boolean
   error: string | null
   onSubmit: (input: TransactionInput) => void
   onClose: () => void
@@ -70,6 +73,7 @@ function TransactionForm({
   accounts,
   submitLabel,
   isPending,
+  isDemo,
   error,
   onSubmit,
   onClose,
@@ -97,6 +101,8 @@ function TransactionForm({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    // D11: the demo submit path is a no-op — not even Enter can fire a request.
+    if (isDemo) return
     if (!(Number(amount) > 0)) {
       setLocalError('El monto debe ser mayor a cero')
       return
@@ -115,6 +121,7 @@ function TransactionForm({
   return (
     <Modal title={title} onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
+        <DemoNotice />
         {(localError ?? error) !== null && (
           <p
             role="alert"
@@ -133,7 +140,7 @@ function TransactionForm({
                 type="button"
                 onClick={() => handleType(option)}
                 aria-pressed={type === option}
-                className={`rounded-lg border px-3 py-2 text-sm font-semibold ${
+                className={`rounded-lg border px-3 py-3 md:py-2 text-sm font-semibold ${
                   type === option
                     ? 'border-[#4648D4] bg-[#E1E0FF] text-[#2F2EBE]'
                     : 'border-slate-200 bg-white text-[#464554] hover:border-[#4648D4]'
@@ -178,7 +185,7 @@ function TransactionForm({
               required
               value={accountId}
               onChange={(event) => setAccountId(event.target.value)}
-              className="w-full border-0 bg-transparent py-2 text-[14px] text-[#171B26] focus:outline-none"
+              className="w-full border-0 bg-transparent py-3 md:py-2 text-[14px] text-[#171B26] focus:outline-none"
             >
               {accounts.map((account) => (
                 <option key={account.id} value={account.id}>
@@ -204,7 +211,7 @@ function TransactionForm({
               required
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
-              className="w-full rounded-lg border-0 bg-transparent px-2 py-2 text-[14px] text-[#171B26] focus:outline-none"
+              className="w-full rounded-lg border-0 bg-transparent px-2 py-3 md:py-2 text-[14px] text-[#171B26] focus:outline-none"
             />
           </div>
         </div>
@@ -222,7 +229,7 @@ function TransactionForm({
             required
             value={transactionDate}
             onChange={(event) => setTransactionDate(event.target.value)}
-            className={`mt-1 ${FIELD_CLASSES} px-3 py-2`}
+            className={`mt-1 ${FIELD_CLASSES} px-3 py-3 md:py-2`}
           />
         </div>
 
@@ -240,7 +247,7 @@ function TransactionForm({
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             placeholder="Opcional, hasta 140 caracteres"
-            className={`mt-1 ${FIELD_CLASSES} px-3 py-2`}
+            className={`mt-1 ${FIELD_CLASSES} px-3 py-3 md:py-2`}
           />
         </div>
 
@@ -248,14 +255,14 @@ function TransactionForm({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            className="rounded-lg border border-slate-300 px-4 py-3 md:py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             Cancelar
           </button>
           <button
             type="submit"
-            disabled={isPending}
-            className="rounded-lg bg-[#6063EE] px-4 py-2 text-sm font-semibold text-white hover:bg-[#4A4DD4] disabled:opacity-60"
+            disabled={isPending || isDemo}
+            className="rounded-lg bg-[#6063EE] px-4 py-3 md:py-2 text-sm font-semibold text-white hover:bg-[#4A4DD4] disabled:opacity-60"
           >
             {isPending ? 'Guardando…' : submitLabel}
           </button>
@@ -302,6 +309,8 @@ export default function Transactions() {
 
   const handleDelete = () => {
     if (deleting === null) return
+    // D11: demo confirmations never fire a mutation.
+    if (isDemo) return
     deleteTransaction.mutate(deleting.id, {
       onSuccess: () => {
         setDeleting(null)
@@ -320,6 +329,15 @@ export default function Transactions() {
   const monthChoices = monthOptions(12)
   const totalPages = page !== undefined ? Math.max(1, Math.ceil(page.total / page.page_size)) : 1
 
+  // D7: the two zero-result views are different dead ends — no history at all
+  // versus filters that match nothing.
+  const hasActiveFilters =
+    filters.search !== '' ||
+    filters.type !== 'all' ||
+    filters.category_id !== null ||
+    filters.account_id !== null ||
+    filters.month !== null
+
   return (
     <section>
       <h1 className="text-xl font-bold text-[#171B26]">Transacciones</h1>
@@ -337,16 +355,14 @@ export default function Transactions() {
 
       <div className="mt-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="text-base font-semibold text-[#171B26]">Historial de movimientos</h2>
-        {!isDemo && (
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#4648D4] px-4 py-2.5 text-[14px] font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95 sm:w-auto"
-          >
-            <Plus size={18} />
-            Nuevo movimiento
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={openCreate}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#4648D4] px-4 py-3 text-[14px] md:py-2.5 font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95 sm:w-auto"
+        >
+          <Plus size={18} />
+          Nuevo movimiento
+        </button>
       </div>
 
       {transactions.isLoading && (
@@ -371,7 +387,7 @@ export default function Transactions() {
               onChange={(event) => setFilter({ search: event.target.value })}
               placeholder="Buscar por descripción…"
               aria-label="Buscar por descripción"
-              className={`col-span-2 px-3 py-2 md:col-span-1 ${FIELD_CLASSES}`}
+              className={`col-span-2 px-3 py-3 md:py-2 md:col-span-1 ${FIELD_CLASSES}`}
             />
             <select
               aria-label="Tipo"
@@ -435,22 +451,35 @@ export default function Transactions() {
           </div>
 
           {page.total === 0 ? (
-            <div className="mt-4 rounded-xl border-2 border-dashed border-[#C7C4D7]/70 bg-white/60 px-6 py-10 text-center">
-              <p className="text-sm font-semibold text-[#171B26]">Todavía no hay movimientos</p>
-              <p className="mt-1 text-sm text-[#464554]">
-                Registrá tu primer ingreso o gasto para empezar a ver tu historial.
-              </p>
-              {!isDemo && (
+            hasActiveFilters ? (
+              <div className="mt-4 rounded-xl border-2 border-dashed border-[#C7C4D7]/70 bg-white/60 px-6 py-10 text-center">
+                <p className="text-sm font-semibold text-[#171B26]">
+                  Ningún movimiento coincide con los filtros aplicados.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setFilters({ ...INITIAL_FILTERS })}
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[#C7C4D7]/70 bg-white px-4 py-3 text-[14px] md:py-2.5 font-semibold text-[#4648D4] shadow-sm transition-all hover:bg-[#E1E0FF]/30 active:scale-95"
+                >
+                  Limpiar filtros
+                </button>
+              </div>
+            ) : (
+              <div className="mt-4 rounded-xl border-2 border-dashed border-[#C7C4D7]/70 bg-white/60 px-6 py-10 text-center">
+                <p className="text-sm font-semibold text-[#171B26]">Todavía no hay movimientos</p>
+                <p className="mt-1 text-sm text-[#464554]">
+                  Registrá tu primer ingreso o gasto para empezar a ver tu historial.
+                </p>
                 <button
                   type="button"
                   onClick={openCreate}
-                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-2.5 text-[14px] font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95"
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-3 text-[14px] md:py-2.5 font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95"
                 >
                   <Plus size={18} />
                   Nuevo movimiento
                 </button>
-              )}
-            </div>
+              </div>
+            )
           ) : (
             <div className="mt-4 overflow-hidden rounded-xl border border-[#C7C4D7]/40 bg-white shadow-sm">
               {/* Six-column table at md+ (§5.6). */}
@@ -512,32 +541,30 @@ export default function Transactions() {
                         {transaction.type === 'income' ? '+' : '-'} $ {formatARS(transaction.amount)}
                       </td>
                       <td className="px-5 py-3">
-                        {!isDemo && (
-                          <div className="flex justify-end gap-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                createTransaction.reset()
-                                updateTransaction.reset()
-                                setEditing(transaction)
-                              }}
-                              className="rounded-lg p-1.5 text-[#464554] hover:bg-[#E1E0FF]/40 hover:text-[#4648D4]"
-                              title="Editar movimiento"
-                              aria-label={`Editar ${transaction.description ?? transaction.category.name}`}
-                            >
-                              <Pencil size={16} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleting(transaction)}
-                              className="rounded-lg p-1.5 text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
-                              title="Eliminar movimiento"
-                              aria-label={`Eliminar ${transaction.description ?? transaction.category.name}`}
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </div>
-                        )}
+                        <div className="flex justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              createTransaction.reset()
+                              updateTransaction.reset()
+                              setEditing(transaction)
+                            }}
+                            className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#E1E0FF]/40 hover:text-[#4648D4]"
+                            title="Editar movimiento"
+                            aria-label={`Editar ${transaction.description ?? transaction.category.name}`}
+                          >
+                            <Pencil size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleting(transaction)}
+                            className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
+                            title="Eliminar movimiento"
+                            aria-label={`Eliminar ${transaction.description ?? transaction.category.name}`}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -582,32 +609,30 @@ export default function Transactions() {
                       >
                         {transaction.type === 'income' ? '+' : '-'} $ {formatARS(transaction.amount)}
                       </p>
-                      {!isDemo && (
-                        <div className="flex gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              createTransaction.reset()
-                              updateTransaction.reset()
-                              setEditing(transaction)
-                            }}
-                            className="rounded-lg p-1.5 text-[#464554] hover:bg-[#E1E0FF]/40 hover:text-[#4648D4]"
-                            title="Editar movimiento"
-                            aria-label={`Editar ${transaction.description ?? transaction.category.name}`}
-                          >
-                            <Pencil size={16} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleting(transaction)}
-                            className="rounded-lg p-1.5 text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
-                            title="Eliminar movimiento"
-                            aria-label={`Eliminar ${transaction.description ?? transaction.category.name}`}
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
-                      )}
+                      <div className="flex gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            createTransaction.reset()
+                            updateTransaction.reset()
+                            setEditing(transaction)
+                          }}
+                          className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#E1E0FF]/40 hover:text-[#4648D4]"
+                          title="Editar movimiento"
+                          aria-label={`Editar ${transaction.description ?? transaction.category.name}`}
+                        >
+                          <Pencil size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleting(transaction)}
+                          className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
+                          title="Eliminar movimiento"
+                          aria-label={`Eliminar ${transaction.description ?? transaction.category.name}`}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -624,7 +649,7 @@ export default function Transactions() {
                     type="button"
                     onClick={() => setFilters((prev) => ({ ...prev, page: prev.page - 1 }))}
                     disabled={page.page <= 1}
-                    className="rounded-lg px-2 py-1.5 text-sm font-semibold text-[#464554] hover:text-[#4648D4] disabled:opacity-40 disabled:hover:text-[#464554]"
+                    className="rounded-lg px-2.5 py-3 md:px-2 md:py-1.5 text-sm font-semibold text-[#464554] hover:text-[#4648D4] disabled:opacity-40 disabled:hover:text-[#464554]"
                   >
                     Anterior
                   </button>
@@ -635,7 +660,7 @@ export default function Transactions() {
                       onClick={() => setFilters((prev) => ({ ...prev, page: number }))}
                       aria-label={`Página ${number}`}
                       aria-current={number === page.page ? 'page' : undefined}
-                      className={`h-8 w-8 rounded-lg text-sm font-medium tabular-nums ${
+                      className={`flex h-11 w-11 items-center justify-center md:h-8 md:w-8 rounded-lg text-sm font-medium tabular-nums ${
                         number === page.page
                           ? 'bg-[#4648D4] text-white'
                           : 'text-[#464554] hover:bg-[#F2F3FF]'
@@ -648,7 +673,7 @@ export default function Transactions() {
                     type="button"
                     onClick={() => setFilters((prev) => ({ ...prev, page: prev.page + 1 }))}
                     disabled={page.page >= totalPages}
-                    className="rounded-lg px-2 py-1.5 text-sm font-semibold text-[#464554] hover:text-[#4648D4] disabled:opacity-40 disabled:hover:text-[#464554]"
+                    className="rounded-lg px-2.5 py-3 md:px-2 md:py-1.5 text-sm font-semibold text-[#464554] hover:text-[#4648D4] disabled:opacity-40 disabled:hover:text-[#464554]"
                   >
                     Siguiente
                   </button>
@@ -666,6 +691,7 @@ export default function Transactions() {
           categories={categories ?? []}
           accounts={accounts ?? []}
           isPending={createTransaction.isPending || updateTransaction.isPending}
+          isDemo={isDemo}
           error={
             editing !== null
               ? updateTransaction.error !== null
@@ -707,6 +733,9 @@ export default function Transactions() {
             <strong>{deleting.description ?? deleting.category.name}</strong> del{' '}
             {formatTransactionDate(deleting.transaction_date)}? Esta acción no se puede deshacer.
           </p>
+          <div className="mt-3">
+            <DemoNotice />
+          </div>
           {deleteTransaction.error !== null && (
             <p
               role="alert"
@@ -719,15 +748,15 @@ export default function Transactions() {
             <button
               type="button"
               onClick={() => setDeleting(null)}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              className="rounded-lg border border-slate-300 px-4 py-3 md:py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancelar
             </button>
             <button
               type="button"
               onClick={handleDelete}
-              disabled={deleteTransaction.isPending}
-              className="rounded-lg bg-[#BA1A1A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#93000A] disabled:opacity-60"
+              disabled={deleteTransaction.isPending || isDemo}
+              className="rounded-lg bg-[#BA1A1A] px-4 py-3 md:py-2 text-sm font-semibold text-white hover:bg-[#93000A] disabled:opacity-60"
             >
               {deleteTransaction.isPending ? 'Eliminando…' : 'Eliminar'}
             </button>

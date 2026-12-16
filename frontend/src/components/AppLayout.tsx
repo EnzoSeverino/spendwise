@@ -22,7 +22,7 @@ const NAV_ITEMS: Array<{ to: string; label: string; icon: LucideIcon }> = [
 ]
 
 const NAV_LINK_CLASS = ({ isActive }: { isActive: boolean }) =>
-  `flex items-center gap-2.5 rounded-lg px-3.5 py-2.5 text-sm ${
+  `flex items-center gap-2.5 rounded-lg px-3.5 py-3 text-sm md:py-2.5 ${
     isActive
       ? 'bg-[#E1E0FF] font-semibold text-[#4648D4]'
       : 'font-medium text-[#464554] hover:bg-[#F2F3FF] hover:text-[#171B26]'
@@ -82,15 +82,10 @@ export default function AppLayout() {
             <p className="truncate text-sm font-semibold text-[#171B26]">{user?.full_name}</p>
             <p className="truncate text-[13px] text-[#464554]">{user?.email}</p>
           </div>
-          {user?.is_demo === true && (
-            <span className="shrink-0 rounded-full bg-[#E1E0FF] px-2 py-0.5 text-xs font-semibold text-[#2F2EBE]">
-              Modo Demo
-            </span>
-          )}
           <button
             type="button"
             onClick={handleLogout}
-            className="rounded-lg p-1.5 text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
+            className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
             title="Cerrar sesión"
             aria-label="Cerrar sesión"
           >
@@ -113,7 +108,7 @@ export default function AppLayout() {
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
-          className="rounded-lg p-1.5 text-[#464554] hover:bg-[#F2F3FF]"
+          className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#F2F3FF]"
           aria-label="Abrir menú"
         >
           <Menu size={22} />

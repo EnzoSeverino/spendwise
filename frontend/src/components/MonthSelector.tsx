@@ -19,7 +19,7 @@ interface MonthSelectorProps {
 }
 
 const BUTTON_CLASSES =
-  'flex h-7 w-7 items-center justify-center rounded-full text-[#464554] transition-colors hover:bg-[#F2F3FF] hover:text-[#171B26] focus-visible:ring-2 focus-visible:ring-[#6366F1] disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-[#464554]'
+  'flex h-11 w-11 md:h-7 md:w-7 items-center justify-center rounded-full text-[#464554] transition-colors hover:bg-[#F2F3FF] hover:text-[#171B26] focus-visible:ring-2 focus-visible:ring-[#6366F1] disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-[#464554]'
 
 /** §5.7 month pill: last twelve months, never into the future (D9). */
 export function MonthSelector({ month, onChange }: MonthSelectorProps) {
