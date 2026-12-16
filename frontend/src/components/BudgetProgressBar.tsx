@@ -1,0 +1,88 @@
+import type { CSSProperties } from 'react'
+import type { Budget, BudgetStatus } from '../api/budgets'
+import { formatARS } from '../lib/format'
+import { CategoryIcon } from './CategoryIcon'
+
+/** §5.5 threshold table: bar fills by state. */
+const STATUS_FILLS: Record<BudgetStatus, string> = {
+  ok: '#4648D4',
+  warning: '#F59E0B',
+  exceeded: '#BA1A1A',
+}
+
+/** §5.5 threshold table: spent-amount color by state. */
+const SPENT_COLORS: Record<BudgetStatus, string> = {
+  ok: '#171B26',
+  warning: '#92400E',
+  exceeded: '#BA1A1A',
+}
+
+/** §5.5 threshold table: `CategoryIcon` tint by state (default keeps the category color). */
+const ICON_TONES: Record<BudgetStatus, CSSProperties> = {
+  ok: {},
+  warning: { backgroundColor: '#FEF3C7', color: '#D97706' },
+  exceeded: { backgroundColor: 'rgba(255, 218, 214, 0.6)', color: '#BA1A1A' },
+}
+
+const ALERT_PILL_CLASSES: Record<'warning' | 'exceeded', string> = {
+  warning: 'bg-[#FEF3C7] text-[#92400E]',
+  exceeded: 'bg-[#FFDAD6] text-[#93000A]',
+}
+
+/** es-AR percentage like `85` / `81,7` (the pill adds `% alcanzado`). */
+function formatPercentage(value: number): string {
+  return new Intl.NumberFormat('es-AR', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 1,
+  }).format(value)
+}
+
+interface BudgetProgressBarProps {
+  /** The wire `Budget`'s pieces (D10): no fetching, no month state. */
+  budget: Budget
+}
+
+/** DESIGN.md §5.5 semantic progress row, shared by both surfaces (D10). */
+export function BudgetProgressBar({ budget }: BudgetProgressBarProps) {
+  const { category, limit_amount, spent_amount, percentage, status } = budget
+
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <CategoryIcon
+            iconKey={category.icon_key}
+            color={category.color}
+            size="sm"
+            style={{ borderRadius: '0.5rem', ...ICON_TONES[status] }}
+          />
+          <span className="min-w-0 truncate text-[14px] font-semibold text-[#171B26]">
+            {category.name}
+          </span>
+          {status !== 'ok' && (
+            <span
+              className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[12px] font-semibold tabular-nums ${ALERT_PILL_CLASSES[status]}`}
+            >
+              {status === 'warning'
+                ? `${formatPercentage(percentage)}% alcanzado`
+                : 'Excedido'}
+            </span>
+          )}
+        </div>
+        <p className="shrink-0 whitespace-nowrap text-[13px] tabular-nums text-[#171B26]">
+          <strong style={{ color: SPENT_COLORS[status] }}>$ {formatARS(spent_amount)}</strong>{' '}
+          / $ {formatARS(limit_amount)}
+        </p>
+      </div>
+      <div className="h-2 w-full overflow-hidden rounded-full bg-[#EBEDFC]">
+        <div
+          className="h-full rounded-full transition-all duration-300"
+          style={{
+            width: `${Math.min(percentage, 100)}%`,
+            backgroundColor: STATUS_FILLS[status],
+          }}
+        />
+      </div>
+    </div>
+  )
+}

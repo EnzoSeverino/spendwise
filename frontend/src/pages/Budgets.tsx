@@ -1,0 +1,211 @@
+import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import {
+  useBudgets,
+  useCreateBudget,
+  useDeleteBudget,
+  useUpdateBudget,
+  type Budget,
+  type BudgetInput,
+} from '../api/budgets'
+import { ApiError } from '../api/client'
+import { BudgetFormModal } from '../components/BudgetFormModal'
+import { BudgetProgressBar } from '../components/BudgetProgressBar'
+import { Modal } from '../components/Modal'
+import { MonthSelector } from '../components/MonthSelector'
+import { monthLabel } from '../lib/months'
+
+function currentMonth(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor'
+}
+
+export default function Budgets() {
+  const [month, setMonth] = useState(currentMonth)
+  const budgets = useBudgets(month)
+  const createBudget = useCreateBudget()
+  const updateBudget = useUpdateBudget()
+  const deleteBudget = useDeleteBudget()
+
+  const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<Budget | null>(null)
+  const [deleting, setDeleting] = useState<Budget | null>(null)
+
+  const closeForm = () => {
+    setCreating(false)
+    setEditing(null)
+    createBudget.reset()
+    updateBudget.reset()
+  }
+
+  const handleCreate = (input: BudgetInput) => {
+    createBudget.mutate(input, { onSuccess: closeForm })
+  }
+
+  const handleUpdate = (input: BudgetInput) => {
+    if (editing === null) return
+    updateBudget.mutate({ id: editing.id, input }, { onSuccess: closeForm })
+  }
+
+  const handleDelete = () => {
+    if (deleting === null) return
+    deleteBudget.mutate(deleting.id, {
+      onSuccess: () => {
+        setDeleting(null)
+        deleteBudget.reset()
+      },
+    })
+  }
+
+  const openCreate = () => {
+    createBudget.reset()
+    updateBudget.reset()
+    setCreating(true)
+  }
+
+  const rows = budgets.data ?? []
+
+  return (
+    <section>
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="font-display text-[28px] font-semibold tracking-[-0.015em] text-[#171B26] md:text-[36px] md:tracking-[-0.02em]">
+            Presupuestos
+          </h1>
+          <p className="mt-1 text-[15px] text-[#464554]">
+            Límites mensuales por categoría, con tu avance y alertas al 80% y 100%.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <MonthSelector month={month} onChange={setMonth} />
+          {/* Demo visitors keep the controls: mutations are blocked by the
+              middleware and the read-only error surfaces on the form (D11). */}
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-2.5 text-[14px] font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95"
+          >
+            <Plus size={18} />
+            Nuevo presupuesto
+          </button>
+        </div>
+      </div>
+
+      {budgets.isLoading && (
+        <p className="mt-6 text-sm text-[#464554]">Cargando presupuestos…</p>
+      )}
+      {budgets.isError && (
+        <p
+          role="alert"
+          className="mt-6 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
+        >
+          {errorMessage(budgets.error)}
+        </p>
+      )}
+
+      {budgets.data !== undefined && rows.length === 0 && (
+        <div className="mt-6 rounded-2xl border border-[#C7C4D7]/40 bg-white p-10 text-center shadow-sm">
+          <h2 className="font-display text-2xl font-bold text-[#171B26]">
+            Sin presupuestos para {monthLabel(month)}
+          </h2>
+          <p className="mt-2 text-[15px] text-[#464554]">
+            Creá tu primer presupuesto para este mes y controlá cuánto gastás por categoría.
+          </p>
+          <button
+            type="button"
+            onClick={openCreate}
+            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-2.5 text-[14px] font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95"
+          >
+            <Plus size={18} />
+            Crear mi primer presupuesto
+          </button>
+        </div>
+      )}
+
+      {rows.length > 0 && (
+        <div className="mt-6 divide-y divide-[#C7C4D7]/30 rounded-2xl border border-[#C7C4D7]/40 bg-white px-6 shadow-sm">
+          {rows.map((budget) => (
+            <div key={budget.id} className="flex items-center gap-4 py-4">
+              <div className="min-w-0 flex-1">
+                <BudgetProgressBar budget={budget} />
+              </div>
+              <div className="flex shrink-0 gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    createBudget.reset()
+                    updateBudget.reset()
+                    setEditing(budget)
+                  }}
+                  className="rounded-lg p-1.5 text-[#464554] hover:bg-[#E1E0FF]/40 hover:text-[#4648D4]"
+                  title="Editar presupuesto"
+                  aria-label={`Editar presupuesto de ${budget.category.name}`}
+                >
+                  <Pencil size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeleting(budget)}
+                  className="rounded-lg p-1.5 text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
+                  title="Eliminar presupuesto"
+                  aria-label={`Eliminar presupuesto de ${budget.category.name}`}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {(creating || editing !== null) && (
+        <BudgetFormModal
+          month={month}
+          budget={editing}
+          isPending={createBudget.isPending || updateBudget.isPending}
+          error={editing !== null ? updateBudget.error : createBudget.error}
+          onSubmit={editing !== null ? handleUpdate : handleCreate}
+          onClose={closeForm}
+        />
+      )}
+
+      {deleting !== null && (
+        <Modal title="Eliminar presupuesto" onClose={() => setDeleting(null)}>
+          <p className="text-sm text-[#464554]">
+            ¿Eliminar el presupuesto de <strong>{deleting.category.name}</strong> de{' '}
+            {monthLabel(deleting.month)}? Esta acción no se puede deshacer.
+          </p>
+          {deleteBudget.error !== null && (
+            <p
+              role="alert"
+              className="mt-3 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
+            >
+              {errorMessage(deleteBudget.error)}
+            </p>
+          )}
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setDeleting(null)}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={deleteBudget.isPending}
+              className="rounded-lg bg-[#BA1A1A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#93000A] disabled:opacity-60"
+            >
+              {deleteBudget.isPending ? 'Eliminando…' : 'Eliminar'}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </section>
+  )
+}

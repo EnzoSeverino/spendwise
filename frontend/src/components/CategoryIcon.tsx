@@ -28,6 +28,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
+import type { CSSProperties } from 'react'
 
 /**
  * icon_key → Lucide component for the category catalog. The backend's
@@ -77,6 +78,8 @@ interface CategoryIconProps {
   color: string
   size?: keyof typeof SIZE_MAP
   className?: string
+  /** Overrides merged last, e.g. the §5.5 state tints and square shape. */
+  style?: CSSProperties
 }
 
 export function CategoryIcon({
@@ -84,6 +87,7 @@ export function CategoryIcon({
   color,
   size = 'md',
   className = '',
+  style,
 }: CategoryIconProps) {
   const Icon = CATEGORY_ICONS[iconKey] ?? MoreHorizontal
   const { box, icon } = SIZE_MAP[size]
@@ -96,6 +100,7 @@ export function CategoryIcon({
         height: box,
         backgroundColor: `${color}2E`, // 18% tint of the category color (§5.4)
         color,
+        ...style,
       }}
     >
       <Icon size={icon} strokeWidth={1.75} aria-hidden="true" />

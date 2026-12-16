@@ -4,6 +4,8 @@ Requires the Compose PostgreSQL (`docker compose up -d`); shared fixtures live
 in ``tests/conftest.py``.
 """
 
+import uuid
+
 import httpx
 from sqlalchemy import text
 
@@ -204,6 +206,40 @@ async def test_delete_unused_category_removes_it(client: httpx.AsyncClient) -> N
 
     assert response.status_code == 204
     assert "Borrable" not in {category["name"] for category in await _list(client, token)}
+
+
+async def test_delete_category_with_only_a_budget_archives_it(client: httpx.AsyncClient) -> None:
+    token = await _register(client, "ana@example.com")
+    category_id = (await _create(client, token, name="Con presupuesto")).json()["id"]
+    me = await client.get("/api/auth/me", headers=_auth(token))
+    owner_id = me.json()["id"]
+    async with engine.begin() as conn:
+        budget_id = (
+            await conn.execute(
+                text(
+                    "INSERT INTO budgets (user_id, category_id, year, month, limit_amount) "
+                    "VALUES (:u, :c, 2026, 12, 100.00) RETURNING id"
+                ),
+                {"u": uuid.UUID(owner_id), "c": uuid.UUID(category_id)},
+            )
+        ).scalar_one()
+
+    response = await client.delete(f"/api/categories/{category_id}", headers=_auth(token))
+
+    # BR-14: a category holding a budget is archived instead of deleted.
+    assert response.status_code == 200
+    body = response.json()
+    assert body["name"] == "Con presupuesto"
+    assert body["is_active"] is False
+
+    # The budget stays intact.
+    async with engine.connect() as conn:
+        surviving = (
+            await conn.execute(
+                text("SELECT count(*) FROM budgets WHERE id = :id"), {"id": budget_id}
+            )
+        ).scalar_one()
+    assert surviving == 1
 
 
 async def test_archived_categories_are_excluded_from_the_listing(

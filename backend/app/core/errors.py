@@ -97,6 +97,60 @@ def transaction_category_inactive() -> AppError:
     )
 
 
+def budget_not_found() -> AppError:
+    # BR-05: also used for foreign ids, without revealing ownership.
+    return AppError(
+        status.HTTP_404_NOT_FOUND,
+        "BUDGET_NOT_FOUND",
+        "El presupuesto no existe",
+    )
+
+
+def budget_category_not_expense() -> AppError:
+    # BR-19: budgets only apply to expense categories.
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "BUDGET_CATEGORY_NOT_EXPENSE",
+        "Solo se pueden presupuestar categorías de gasto",
+    )
+
+
+def budget_category_inactive() -> AppError:
+    # BR-19: budgets only apply to active categories.
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "BUDGET_CATEGORY_INACTIVE",
+        "La categoría está archivada y no admite presupuestos",
+    )
+
+
+def budget_limit_not_positive() -> AppError:
+    # BR-02: a budget limit is strictly positive.
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "BUDGET_LIMIT_NOT_POSITIVE",
+        "El límite debe ser mayor a cero",
+    )
+
+
+def budget_already_exists() -> AppError:
+    # BR-20: one budget per category and month.
+    return AppError(
+        status.HTTP_409_CONFLICT,
+        "BUDGET_ALREADY_EXISTS",
+        "Ya existe un presupuesto para esa categoría en ese mes",
+    )
+
+
+def budget_identity_immutable() -> AppError:
+    # A budget's category and month are fixed after creation.
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "BUDGET_IDENTITY_IMMUTABLE",
+        "Un presupuesto no puede cambiar de categoría ni de mes",
+    )
+
+
 def date_filter_conflict() -> AppError:
     # D5: month and date_from/date_to are two overlapping date semantics.
     return AppError(
@@ -161,6 +215,12 @@ __all__: list[str] = [
     "AppError",
     "account_name_taken",
     "account_not_found",
+    "budget_already_exists",
+    "budget_category_inactive",
+    "budget_category_not_expense",
+    "budget_identity_immutable",
+    "budget_limit_not_positive",
+    "budget_not_found",
     "category_name_taken",
     "category_not_found",
     "date_filter_conflict",

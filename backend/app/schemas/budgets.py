@@ -1,0 +1,51 @@
+from decimal import Decimal
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
+
+BudgetStatus = Literal["ok", "warning", "exceeded"]
+
+MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
+
+
+class BudgetInput(BaseModel):
+    """Create/update payload: category, ``YYYY-MM`` month, and a positive ARS limit.
+
+    Create and update share this model (design D4); the limit's positivity is
+    a router-level check so the documented validation order holds.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    category_id: UUID
+    month: str = Field(pattern=MONTH_PATTERN)
+    limit_amount: Decimal = Field(max_digits=12, decimal_places=2)
+
+
+class BudgetCategoryRef(BaseModel):
+    """Category display identity embedded in each budget (design D2)."""
+
+    id: UUID
+    name: str
+    color: str
+    icon_key: str
+    is_active: bool
+
+
+class BudgetOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    month: str
+    category: BudgetCategoryRef
+    limit_amount: Decimal
+    spent_amount: Decimal
+    percentage: float
+    status: BudgetStatus
+    currency: str
+
+    @field_serializer("limit_amount", "spent_amount")
+    def serialize_amounts(self, value: Decimal) -> str:
+        # D2: JSON amounts are two-decimal strings, never JSON floats.
+        return f"{value:.2f}"

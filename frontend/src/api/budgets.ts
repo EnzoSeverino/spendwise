@@ -1,0 +1,95 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { apiFetch } from './client'
+
+export type BudgetStatus = 'ok' | 'warning' | 'exceeded'
+
+/** JSON shape of the API: amounts are two-decimal strings (design D2). */
+interface BudgetPayload {
+  id: string
+  month: string
+  category: { id: string; name: string; color: string; icon_key: string; is_active: boolean }
+  limit_amount: string
+  spent_amount: string
+  percentage: number
+  status: BudgetStatus
+  currency: string
+}
+
+/**
+ * Public interface: the API's JSON contract with snake_case keys — the
+ * `Account`/`Category` module convention — and amounts as numbers.
+ */
+export interface Budget {
+  id: string
+  /** Calendar month as `YYYY-MM`. */
+  month: string
+  category: { id: string; name: string; color: string; icon_key: string; is_active: boolean }
+  limit_amount: number
+  spent_amount: number
+  percentage: number
+  status: BudgetStatus
+  currency: string
+}
+
+/** Payload-shaped creation/update body: the API wants strings (design D10). */
+export interface BudgetInput {
+  category_id: string
+  month: string
+  limit_amount: string
+}
+
+function toBudget(payload: BudgetPayload): Budget {
+  // Same keys as the JSON: only the amounts convert (the `toTransaction` precedent).
+  return {
+    ...payload,
+    limit_amount: Number(payload.limit_amount),
+    spent_amount: Number(payload.spent_amount),
+  }
+}
+
+export const BUDGETS_KEY = ['budgets'] as const
+
+export function useBudgets(month: string) {
+  return useQuery({
+    queryKey: ['budgets', month],
+    queryFn: async () =>
+      (await apiFetch<BudgetPayload[]>(`/budgets?month=${month}`)).map(toBudget),
+  })
+}
+
+export function useCreateBudget() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: BudgetInput) =>
+      toBudget(
+        await apiFetch<BudgetPayload>('/budgets', {
+          method: 'POST',
+          body: JSON.stringify(input),
+        }),
+      ),
+    // The prefix key covers every month (the accounts-key granularity).
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: BUDGETS_KEY }),
+  })
+}
+
+export function useUpdateBudget() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, input }: { id: string; input: BudgetInput }) =>
+      toBudget(
+        await apiFetch<BudgetPayload>(`/budgets/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify(input),
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: BUDGETS_KEY }),
+  })
+}
+
+export function useDeleteBudget() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => apiFetch<void>(`/budgets/${id}`, { method: 'DELETE' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: BUDGETS_KEY }),
+  })
+}

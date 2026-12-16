@@ -12,8 +12,9 @@ class Base(DeclarativeBase):
 
 
 from app.models.account import Account  # noqa: E402  (import after Base to register the model)
+from app.models.budget import Budget  # noqa: E402
 from app.models.category import Category  # noqa: E402
 from app.models.transaction import Transaction  # noqa: E402
 from app.models.user import User  # noqa: E402
 
-__all__ = ["Account", "Base", "Category", "Transaction", "User"]
+__all__ = ["Account", "Base", "Budget", "Category", "Transaction", "User"]

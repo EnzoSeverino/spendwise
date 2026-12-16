@@ -8,6 +8,7 @@ import {
 } from '../api/dashboard'
 import { ApiError } from '../api/client'
 import { useTransactions } from '../api/transactions'
+import { BudgetAlertsPanel } from '../components/BudgetAlertsPanel'
 import { CategoryDonutChart } from '../components/CategoryDonutChart'
 import { KpiCard } from '../components/KpiCard'
 import { LatestTransactions } from '../components/LatestTransactions'
@@ -166,9 +167,16 @@ export default function Dashboard() {
             </section>
           </div>
 
-          <section className="rounded-xl border border-[#C7C4D7]/40 bg-white p-6 shadow-sm">
-            <LatestTransactions month={month} />
-          </section>
+          {/* §7.2 bottom row: movements and budget alerts share two columns on
+              desktop, stacking below lg (D12 — the row change 05 reserved). */}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <section className="rounded-xl border border-[#C7C4D7]/40 bg-white p-6 shadow-sm">
+              <LatestTransactions month={month} />
+            </section>
+            <section className="rounded-xl border border-[#C7C4D7]/40 bg-white p-6 shadow-sm">
+              <BudgetAlertsPanel month={month} />
+            </section>
+          </div>
         </div>
       )}
     </section>

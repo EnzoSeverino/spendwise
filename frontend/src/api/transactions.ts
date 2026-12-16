@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ACCOUNTS_KEY } from './accounts'
+import { BUDGETS_KEY } from './budgets'
 import { apiFetch } from './client'
 import type { CategoryType } from './categories'
 
@@ -123,6 +124,8 @@ export function useCreateTransaction() {
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
       queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      // US-07: saving a movement refreshes every presented budget progress (D9).
+      queryClient.invalidateQueries({ queryKey: BUDGETS_KEY })
     },
   })
 }
@@ -141,6 +144,8 @@ export function useUpdateTransaction() {
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
       queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      // US-07: saving a movement refreshes every presented budget progress (D9).
+      queryClient.invalidateQueries({ queryKey: BUDGETS_KEY })
     },
   })
 }
@@ -153,6 +158,8 @@ export function useDeleteTransaction() {
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
       queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      // US-07: saving a movement refreshes every presented budget progress (D9).
+      queryClient.invalidateQueries({ queryKey: BUDGETS_KEY })
     },
   })
 }

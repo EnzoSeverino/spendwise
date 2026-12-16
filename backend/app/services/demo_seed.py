@@ -1,10 +1,10 @@
 """Lazy, idempotent creation of the shared demo account (D7).
 
 The create branch seeds the demo user's starter data — default categories,
-the three representative accounts, and (since change 04) the deterministic
-multi-month transaction history — in the same transaction as the user row.
-Budgets still pend for change 06. The SELECT-first guard keeps the function
-idempotent by construction.
+the three representative accounts, the deterministic multi-month transaction
+history (since change 04), and the current-month budgets covering the three
+alert states (since change 06) — in the same transaction as the user row. The
+SELECT-first guard keeps the function idempotent by construction.
 """
 
 import secrets
@@ -15,9 +15,10 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.catalogs import DEMO_ACCOUNTS, DEMO_TRANSACTIONS
+from app.core.catalogs import DEMO_ACCOUNTS, DEMO_BUDGETS, DEMO_TRANSACTIONS
 from app.core.security import hash_password
 from app.models.account import Account
+from app.models.budget import Budget
 from app.models.category import Category
 from app.models.transaction import Transaction
 from app.models.user import User
@@ -48,6 +49,7 @@ async def get_or_create_demo_user(session: AsyncSession) -> User:
     await session.flush()
     await seed_starter_data(session, user, accounts=DEMO_ACCOUNTS)
     await _seed_demo_transactions(session, user)
+    await _seed_demo_budgets(session, user)
     await session.commit()
     await session.refresh(user)
     return user
@@ -86,5 +88,29 @@ async def _seed_demo_transactions(session: AsyncSession, user: User) -> None:
                 amount=Decimal(seed.amount),
                 transaction_date=_seed_date(today, seed.months_ago, seed.day),
                 description=seed.description,
+            )
+        )
+
+
+async def _seed_demo_budgets(session: AsyncSession, user: User) -> None:
+    """Insert ``DEMO_BUDGETS`` for the current month (design D6), resolving
+    category names to ids in this same transaction; limits are calibrated
+    against the deterministic month-0 spends so all three alert states show."""
+    categories = {
+        category.name: category.id
+        for category in await session.scalars(
+            select(Category).where(Category.user_id == user.id)
+        )
+    }
+    today = date.today()
+    for seed in DEMO_BUDGETS:
+        period = _seed_date(today, seed.months_ago, 1)
+        session.add(
+            Budget(
+                user_id=user.id,
+                category_id=categories[seed.category],
+                year=period.year,
+                month=period.month,
+                limit_amount=Decimal(seed.limit),
             )
         )

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_session
 from app.core.errors import category_name_taken, category_not_found
 from app.core.security import get_current_user
+from app.models.budget import Budget
 from app.models.category import Category
 from app.models.transaction import Transaction
 from app.models.user import User
@@ -19,15 +20,19 @@ router = APIRouter(prefix="/api/categories", tags=["categories"])
 
 
 async def _has_history(session: AsyncSession, category: Category) -> bool:
-    """BR-14 seam: ask transactions (and, from change 06, budgets) before deleting.
+    """BR-14 seam: ask transactions and budgets before deleting.
 
     This helper stays the single seam for "does this category have history":
-    change 04 activates the transactions check, change 06 joins the budgets
-    check here. A referenced category is archived instead of physically
-    deleted, so past charts and reports keep their identity.
+    a referenced category is archived instead of physically deleted, so past
+    charts and reports keep their identity.
     """
     return bool(
-        await session.scalar(select(exists().where(Transaction.category_id == category.id)))
+        await session.scalar(
+            select(
+                exists().where(Transaction.category_id == category.id)
+                | exists().where(Budget.category_id == category.id)
+            )
+        )
     )
 
 

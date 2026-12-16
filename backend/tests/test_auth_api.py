@@ -244,7 +244,7 @@ async def test_demo_seeds_the_representative_accounts_and_stays_idempotent(
     assert first.status_code == 200
     user_id = first.json()["user"]["id"]
 
-    async def counts() -> tuple[list[tuple], int]:
+    async def counts() -> tuple[list[tuple], int, int]:
         async with engine.connect() as conn:
             accounts = (
                 await conn.execute(
@@ -261,23 +261,32 @@ async def test_demo_seeds_the_representative_accounts_and_stays_idempotent(
                     {"u": user_id},
                 )
             ).scalar_one()
-        return accounts, categories
+            budgets = (
+                await conn.execute(
+                    text("SELECT count(*) FROM budgets WHERE user_id = :u"),
+                    {"u": user_id},
+                )
+            ).scalar_one()
+        return accounts, categories, budgets
 
-    accounts, categories = await counts()
+    accounts, categories, budgets = await counts()
     assert [(n, t, i, b) for n, t, i, b in accounts] == [
         ("Banco Galicia", "bank", "galicia", Decimal("1075300.00")),
         ("Efectivo", "cash", "cash", Decimal("85000.00")),
         ("Mercado Pago", "wallet", "mercado_pago", Decimal("412500.00")),
     ]
     assert categories == 11
+    # US-02: the current-month budgets covering the three alert states.
+    assert budgets == 3
 
     second = await client.post("/api/auth/demo")
     assert second.status_code == 200
     assert second.json()["user"]["id"] == user_id
 
-    accounts, categories = await counts()
+    accounts, categories, budgets = await counts()
     assert len(accounts) == 3
     assert categories == 11
+    assert budgets == 3
 
 
 async def test_default_sets_are_independent_per_user(client: httpx.AsyncClient) -> None:

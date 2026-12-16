@@ -112,6 +112,16 @@ class DemoTransactionSeed:
     description: str
 
 
+@dataclass(frozen=True)
+class DemoBudgetSeed:
+    """One seeded budget (design D6): months back from today, the category name
+    it resolves against, and the ARS limit as a decimal string."""
+
+    months_ago: int
+    category: str
+    limit: str
+
+
 DEFAULT_CATEGORIES: tuple[CategorySeed, ...] = (
     CategorySeed("Alimentación", "expense", "utensils", "#4648D4"),
     CategorySeed("Transporte", "expense", "car", "#6B38D4"),
@@ -307,4 +317,17 @@ DEMO_TRANSACTIONS: tuple[DemoTransactionSeed, ...] = (
     DemoTransactionSeed(
         5, 26, "income", "28000.00", "Efectivo", "Otros ingresos", "Venta de usados"
     ),
+)
+
+# Design D6: current-month budgets calibrated against the deterministic month-0
+# spends above, so the demo shows the three alert states for every visitor
+# (US-02) no matter when the demo account is first created. Only the current
+# month is seeded; past months keep the honest empty state.
+DEMO_BUDGETS: tuple[DemoBudgetSeed, ...] = (
+    # 96.700.00 spend -> 74.4% ok
+    DemoBudgetSeed(0, "Alimentación", "130000.00"),
+    # 9.800.00 spend -> 81.7% warning
+    DemoBudgetSeed(0, "Transporte", "12000.00"),
+    # 8.400.00 spend -> 120.0% exceeded
+    DemoBudgetSeed(0, "Suscripciones", "7000.00"),
 )
