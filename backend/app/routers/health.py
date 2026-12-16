@@ -7,7 +7,7 @@ from app.core.db import engine
 
 router = APIRouter()
 
-DB_PING_TIMEOUT_SECONDS = 2.0
+DB_PING_TIMEOUT_SECONDS = 10.0
 
 
 async def check_database() -> None:
