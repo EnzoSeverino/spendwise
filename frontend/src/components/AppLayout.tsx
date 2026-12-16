@@ -12,6 +12,7 @@ import {
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/store'
+import { BrandLogo } from './BrandLogo'
 
 const NAV_ITEMS: Array<{ to: string; label: string; icon: LucideIcon }> = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -22,7 +23,7 @@ const NAV_ITEMS: Array<{ to: string; label: string; icon: LucideIcon }> = [
 ]
 
 const NAV_LINK_CLASS = ({ isActive }: { isActive: boolean }) =>
-  `flex items-center gap-2.5 rounded-lg px-3.5 py-3 text-sm md:py-2.5 ${
+  `flex items-center gap-2.5 rounded-lg px-3.5 py-3 text-sm transition-colors md:py-2.5 ${
     isActive
       ? 'bg-[#E1E0FF] font-semibold text-[#4648D4]'
       : 'font-medium text-[#464554] hover:bg-[#F2F3FF] hover:text-[#171B26]'
@@ -52,11 +53,8 @@ export default function AppLayout() {
   const sidebar = (
     <div className="flex h-full w-full flex-col justify-between bg-white">
       <div>
-        <div className="flex h-20 items-center gap-2.5 px-6">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#4648D4] text-sm font-bold text-white shadow-sm">
-            SW
-          </span>
-          <span className="text-lg font-bold tracking-tight text-[#171B26]">SpendWise</span>
+        <div className="flex h-20 items-center px-6">
+          <BrandLogo theme="light" />
         </div>
         <nav className="mt-2 space-y-1 px-3">
           {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
@@ -113,7 +111,7 @@ export default function AppLayout() {
         >
           <Menu size={22} />
         </button>
-        <span className="text-lg font-bold tracking-tight text-[#171B26]">SpendWise</span>
+        <BrandLogo size="sm" theme="light" />
         <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E1E0FF] text-sm font-semibold text-[#4648D4]">
           {user ? initials(user.full_name) : ''}
         </span>
@@ -125,9 +123,9 @@ export default function AppLayout() {
             type="button"
             aria-label="Cerrar menú"
             onClick={() => setDrawerOpen(false)}
-            className="absolute inset-0 cursor-default bg-[#171B26]/40"
+            className="sw-backdrop-in absolute inset-0 cursor-default bg-[#171B26]/40"
           />
-          <aside className="absolute inset-y-0 left-0 w-60 border-r border-[#C7C4D7]/40 shadow-lg">
+          <aside className="sw-drawer-in absolute inset-y-0 left-0 w-60 border-r border-[#C7C4D7]/40 shadow-lg">
             {sidebar}
           </aside>
         </div>

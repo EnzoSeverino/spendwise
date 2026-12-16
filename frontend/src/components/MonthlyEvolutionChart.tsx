@@ -11,6 +11,7 @@ import {
 import type { EvolutionPoint } from '../api/dashboard'
 import { formatARS, formatCompactARS } from '../lib/format'
 import { monthLabel } from '../lib/months'
+import { usePrefersReducedMotion } from '../lib/motion'
 
 interface ChartPoint extends EvolutionPoint {
   /** Short axis label, e.g. `Jul`. */
@@ -31,7 +32,7 @@ function EvolutionTooltip({ active, payload }: TooltipContentProps) {
   if (!active || payload === undefined || payload.length === 0) return null
   const point = payload[0].payload as ChartPoint
   return (
-    <div className="rounded-lg bg-[#2C303B] px-3.5 py-2.5 shadow-lg">
+    <div className="sw-popover-in rounded-lg bg-[#2C303B] px-3.5 py-2.5 shadow-lg">
       <p className="text-[12px] font-semibold text-[#C0C1FF]">{point.title}</p>
       <p className="mt-1.5 flex items-center gap-1.5 text-[12px] tabular-nums text-[#EEF0FF]">
         <span className="h-2 w-2 rounded-full bg-[#4EDEA3]" />
@@ -53,6 +54,7 @@ interface MonthlyEvolutionChartProps {
 
 /** Income-vs-expense area chart (DESIGN.md §2.6): pure presentation, no fetching. */
 export function MonthlyEvolutionChart({ series }: MonthlyEvolutionChartProps) {
+  const reducedMotion = usePrefersReducedMotion()
   const data: ChartPoint[] = series.map((point) => ({
     ...point,
     label: shortMonth(point.month),
@@ -95,7 +97,7 @@ export function MonthlyEvolutionChart({ series }: MonthlyEvolutionChartProps) {
             <YAxis
               axisLine={false}
               tickLine={false}
-              tick={{ fontSize: 12, fill: '#464554' }}
+              tick={{ fontSize: 12, fill: '#464554', style: { fontVariantNumeric: 'tabular-nums' } }}
               tickFormatter={formatCompactARS}
               domain={[0, 'auto']}
               width={48}
@@ -108,6 +110,9 @@ export function MonthlyEvolutionChart({ series }: MonthlyEvolutionChartProps) {
               strokeWidth={2.5}
               fill="url(#evolutionIncomeFill)"
               activeDot={{ r: 5, fill: '#00885D', stroke: '#FFFFFF', strokeWidth: 2 }}
+              isAnimationActive={!reducedMotion}
+              animationDuration={750}
+              animationEasing="ease-out"
             />
             <Area
               type="monotone"
@@ -116,6 +121,9 @@ export function MonthlyEvolutionChart({ series }: MonthlyEvolutionChartProps) {
               strokeWidth={2.5}
               fill="url(#evolutionExpenseFill)"
               activeDot={{ r: 5, fill: '#6063EE', stroke: '#FFFFFF', strokeWidth: 2 }}
+              isAnimationActive={!reducedMotion}
+              animationDuration={750}
+              animationEasing="ease-out"
             />
           </AreaChart>
         </ResponsiveContainer>

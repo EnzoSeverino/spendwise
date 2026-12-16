@@ -2,6 +2,7 @@ import { PREVIEW_EXPENSE, PREVIEW_INCOME, landingBudgets } from '../../lib/landi
 import { formatARS } from '../../lib/format'
 import { AccountBadge } from '../AccountBadge'
 import { BudgetProgressBar } from '../BudgetProgressBar'
+import { ScrollReveal } from './ScrollReveal'
 
 /** §6.1.6: asymmetric copy + budget/account preview with real row components. */
 export function LandingStats() {
@@ -11,8 +12,8 @@ export function LandingStats() {
     <section id="estadisticas" className="scroll-mt-20 bg-white py-24">
       <div className="mx-auto max-w-7xl px-4 md:px-8">
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-5">
-            <h2 className="font-display text-[28px] leading-[34px] font-semibold tracking-[-0.015em] text-[#171B26] md:text-[36px] md:leading-[44px] md:tracking-[-0.02em]">
+          <ScrollReveal className="lg:col-span-5">
+            <h2 className="text-balance font-display text-[28px] leading-[34px] font-semibold tracking-[-0.015em] text-[#171B26] md:text-[36px] md:leading-[44px] md:tracking-[-0.02em]">
               Ingresos y gastos, en contexto
             </h2>
             <p className="mt-4 text-[18px] leading-[28px] text-[#464554]">
@@ -33,9 +34,9 @@ export function LandingStats() {
                 </dd>
               </div>
             </dl>
-          </div>
+          </ScrollReveal>
 
-          <div className="lg:col-span-7">
+          <ScrollReveal delayMs={100} className="lg:col-span-7">
             <div className="rounded-2xl border border-[#C7C4D7]/50 bg-white p-6 shadow-sm md:p-8">
               <h3 className="text-[18px] font-semibold text-[#171B26]">Presupuestos del mes</h3>
               <div className="mt-6 space-y-6">
@@ -53,7 +54,7 @@ export function LandingStats() {
                 </div>
               </div>
             </div>
-          </div>
+          </ScrollReveal>
         </div>
       </div>
     </section>

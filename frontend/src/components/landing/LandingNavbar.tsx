@@ -1,16 +1,14 @@
 import { Link } from 'react-router-dom'
 import { LANDING_ANCHORS } from '../../lib/landing-data'
+import { BrandLogo } from '../BrandLogo'
 
 /** §6.1.1: sticky dark navbar with anchors and the two session actions. */
 export function LandingNavbar() {
   return (
     <header className="sticky top-0 z-50 h-16 border-b border-white/10 bg-[#2C303B]/95 backdrop-blur-md">
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-4 px-4 md:px-8">
-        <Link to="/" className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#4648D4] text-sm font-bold text-white shadow-sm">
-            SW
-          </span>
-          <span className="hidden text-lg font-bold tracking-tight text-[#EEF0FF] sm:block">SpendWise</span>
+        <Link to="/" aria-label="SpendWise — Inicio" className="group flex items-center">
+          <BrandLogo theme="dark" hideWordmarkOnMobile />
         </Link>
 
         <nav className="hidden items-center gap-8 md:flex">

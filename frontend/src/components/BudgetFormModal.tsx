@@ -126,7 +126,7 @@ export function BudgetFormModal({
             Límite
           </label>
           <div className="mt-1 flex items-center rounded-lg border border-[#C7C4D7]/50 bg-white focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
-            <span className="pl-3 text-sm text-[#64748B]">ARS $</span>
+            <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">ARS $</span>
             <input
               id="budget-limit"
               type="number"
@@ -136,7 +136,7 @@ export function BudgetFormModal({
               required
               value={limit}
               onChange={(event) => setLimit(event.target.value)}
-              className="w-full rounded-lg border-0 bg-transparent px-2 py-3 md:py-2 text-[14px] text-[#171B26] focus:outline-none"
+              className="w-full rounded-lg border-0 bg-transparent px-2 py-3 text-[14px] tabular-nums text-[#171B26] focus:outline-none md:py-2"
             />
           </div>
         </div>

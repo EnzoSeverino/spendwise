@@ -128,7 +128,7 @@ function AccountForm({
             Saldo inicial
           </label>
           <div className="mt-1 flex items-center rounded-lg border border-slate-300 focus-within:border-[#6063EE]">
-            <span className="pl-3 text-sm text-slate-500">ARS $</span>
+            <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-slate-500">ARS $</span>
             <input
               id="account-balance"
               type="number"
@@ -138,7 +138,7 @@ function AccountForm({
               required
               value={balance}
               onChange={(event) => setBalance(event.target.value)}
-              className="w-full rounded-lg border-0 px-2 py-3 md:py-2 text-slate-900 focus:outline-none"
+              className="w-full rounded-lg border-0 px-2 py-3 tabular-nums text-slate-900 focus:outline-none md:py-2"
             />
           </div>
         </div>

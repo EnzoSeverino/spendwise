@@ -142,22 +142,22 @@ export default function Dashboard() {
           )}
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            <section className="rounded-xl border border-[#C7C4D7]/40 bg-white p-6 shadow-sm lg:col-span-8">
+            <section className="flex flex-col rounded-xl border border-[#C7C4D7]/40 bg-white p-6 shadow-sm lg:col-span-8">
               <h2 className="text-lg font-semibold text-[#171B26]">Evolución Mensual</h2>
               <p className="mt-1 text-[13px] text-[#464554]">
                 Comparativa de ingresos y gastos
               </p>
               {evolutionData !== undefined && (
-                <div className="mt-4">
+                <div className="mt-4 flex-1">
                   <MonthlyEvolutionChart series={evolutionData.series} />
                 </div>
               )}
             </section>
-            <section className="rounded-xl border border-[#C7C4D7]/40 bg-white p-6 shadow-sm lg:col-span-4">
+            <section className="flex flex-col rounded-xl border border-[#C7C4D7]/40 bg-white p-6 shadow-sm lg:col-span-4">
               <h2 className="text-lg font-semibold text-[#171B26]">Gastos por Categoría</h2>
               <p className="mt-1 text-[13px] text-[#464554]">Distribución de {monthLabel(month)}</p>
               {distributionData !== undefined && (
-                <div className="mt-4">
+                <div className="mt-4 flex-1">
                   <CategoryDonutChart
                     items={distributionData.items}
                     total={distributionData.items.reduce((sum, item) => sum + item.amount, 0)}
@@ -170,10 +170,10 @@ export default function Dashboard() {
           {/* §7.2 bottom row: movements and budget alerts share two columns on
               desktop, stacking below lg (D12 — the row change 05 reserved). */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <section className="rounded-xl border border-[#C7C4D7]/40 bg-white p-6 shadow-sm">
+            <section className="flex flex-col rounded-xl border border-[#C7C4D7]/40 bg-white p-6 shadow-sm">
               <LatestTransactions month={month} />
             </section>
-            <section className="rounded-xl border border-[#C7C4D7]/40 bg-white p-6 shadow-sm">
+            <section className="flex flex-col rounded-xl border border-[#C7C4D7]/40 bg-white p-6 shadow-sm">
               <BudgetAlertsPanel month={month} />
             </section>
           </div>

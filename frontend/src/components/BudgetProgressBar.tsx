@@ -48,7 +48,7 @@ export function BudgetProgressBar({ budget }: BudgetProgressBarProps) {
 
   return (
     <div>
-      <div className="mb-2 flex items-center justify-between gap-3">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <div className="flex min-w-0 items-center gap-2.5">
           <CategoryIcon
             iconKey={category.icon_key}
@@ -70,13 +70,15 @@ export function BudgetProgressBar({ budget }: BudgetProgressBarProps) {
           )}
         </div>
         <p className="shrink-0 whitespace-nowrap text-[13px] tabular-nums text-[#171B26]">
-          <strong style={{ color: SPENT_COLORS[status] }}>$ {formatARS(spent_amount)}</strong>{' '}
+          <strong className="tabular-nums" style={{ color: SPENT_COLORS[status] }}>
+            $ {formatARS(spent_amount)}
+          </strong>{' '}
           / $ {formatARS(limit_amount)}
         </p>
       </div>
       <div className="h-2 w-full overflow-hidden rounded-full bg-[#EBEDFC]">
         <div
-          className="h-full rounded-full transition-all duration-300"
+          className="h-full rounded-full transition-all duration-300 motion-reduce:transition-none"
           style={{
             width: `${Math.min(percentage, 100)}%`,
             backgroundColor: STATUS_FILLS[status],

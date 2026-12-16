@@ -1,6 +1,7 @@
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts'
 import type { CategoryDistributionItem } from '../api/dashboard'
 import { formatARS } from '../lib/format'
+import { usePrefersReducedMotion } from '../lib/motion'
 
 /** Ordered §2.6 segment palette; slices beyond the eighth wrap around. */
 const PALETTE = ['#4648D4', '#6B38D4', '#00885D', '#8455EF', '#C0C1FF', '#4EDEA3', '#F59E0B', '#94A3B8']
@@ -17,6 +18,8 @@ interface CategoryDonutChartProps {
 
 /** Expense distribution donut (DESIGN.md §2.6): pure presentation, no fetching. */
 export function CategoryDonutChart({ items, total }: CategoryDonutChartProps) {
+  const reducedMotion = usePrefersReducedMotion()
+
   return (
     <div>
       {items.length === 0 ? (
@@ -38,7 +41,9 @@ export function CategoryDonutChart({ items, total }: CategoryDonutChartProps) {
                   outerRadius={88}
                   stroke="#FFFFFF"
                   strokeWidth={1}
-                  isAnimationActive={false}
+                  isAnimationActive={!reducedMotion}
+                  animationDuration={750}
+                  animationEasing="ease-out"
                 >
                   {items.map((item, index) => (
                     <Cell key={item.category_id} fill={PALETTE[index % PALETTE.length]} />
@@ -57,9 +62,9 @@ export function CategoryDonutChart({ items, total }: CategoryDonutChartProps) {
       )}
 
       {items.length > 0 && (
-        // Two columns where the panel is wide (stacked panels, mobile); one
-        // column at lg where the 4/12 panel would truncate category names.
-        <div className="mt-5 grid grid-cols-2 gap-x-5 gap-y-2 lg:grid-cols-1">
+        // One column on narrow mobile (prevents category truncation) and at lg
+        // (4/12 panel); two columns on sm–md stacked panels.
+        <div className="mt-5 grid grid-cols-1 gap-x-5 gap-y-2 sm:grid-cols-2 lg:grid-cols-1">
           {items.map((item, index) => (
             <div key={item.category_id} className="flex items-center justify-between gap-2">
               <span className="flex min-w-0 items-center gap-1.5">

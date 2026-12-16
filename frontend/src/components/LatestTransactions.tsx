@@ -58,26 +58,40 @@ export function LatestTransactions({ month }: LatestTransactionsProps) {
       {items.length > 0 && (
         <div className="mt-2 divide-y divide-[#C7C4D7]/30">
           {items.map((transaction) => (
-            <div key={transaction.id} className="flex items-center justify-between gap-3 py-3">
-              <div className="flex min-w-0 items-center gap-3">
+            <div
+              key={transaction.id}
+              className="flex items-start justify-between gap-3 py-3 sm:items-center"
+            >
+              <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
                 <CategoryIcon
                   iconKey={transaction.category.icon_key}
                   color={transaction.category.color}
                   size="md"
                 />
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="truncate text-[14px] font-semibold text-[#171B26]">
                     {transaction.description ?? '—'}
                   </p>
-                  <p className="text-[13px] tabular-nums text-[#464554]">
+                  <p className="whitespace-nowrap text-[13px] tabular-nums text-[#464554]">
                     {formatTransactionDate(transaction.transaction_date)}
                   </p>
+                  <div className="mt-1.5 sm:hidden">
+                    <AccountBadge
+                      name={transaction.account.name}
+                      iconKey={transaction.account.icon_key}
+                    />
+                  </div>
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-3">
-                <AccountBadge name={transaction.account.name} iconKey={transaction.account.icon_key} />
+                <div className="hidden sm:block">
+                  <AccountBadge
+                    name={transaction.account.name}
+                    iconKey={transaction.account.icon_key}
+                  />
+                </div>
                 <p
-                  className={`w-28 text-right text-[14px] font-semibold tabular-nums ${
+                  className={`whitespace-nowrap text-right text-[14px] font-semibold tabular-nums sm:w-28 ${
                     transaction.type === 'income' ? 'text-[#006C49]' : 'text-[#171B26]'
                   }`}
                 >
