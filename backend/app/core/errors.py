@@ -237,6 +237,46 @@ def demo_read_only() -> AppError:
     )
 
 
+def goal_not_found() -> AppError:
+    return AppError(
+        status.HTTP_404_NOT_FOUND,
+        "GOAL_NOT_FOUND",
+        "La meta de ahorro no existe",
+    )
+
+
+def goal_target_not_positive() -> AppError:
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "GOAL_TARGET_NOT_POSITIVE",
+        "El monto objetivo debe ser mayor a cero",
+    )
+
+
+def goal_amount_negative() -> AppError:
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "GOAL_AMOUNT_NEGATIVE",
+        "El monto acumulado no puede ser negativo",
+    )
+
+
+def goal_contribution_not_positive() -> AppError:
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "GOAL_CONTRIBUTION_NOT_POSITIVE",
+        "El monto debe ser mayor a cero",
+    )
+
+
+def goal_insufficient_funds() -> AppError:
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "GOAL_INSUFFICIENT_FUNDS",
+        "No podés retirar más de lo acumulado en la meta",
+    )
+
+
 def error_envelope(code: str, message: str) -> dict[str, str]:
     return {"code": code, "message": message}
 
@@ -295,6 +335,11 @@ __all__: list[str] = [
     "demo_read_only",
     "email_already_registered",
     "error_envelope",
+    "goal_amount_negative",
+    "goal_contribution_not_positive",
+    "goal_insufficient_funds",
+    "goal_not_found",
+    "goal_target_not_positive",
     "invalid_credentials",
     "invalid_current_password",
     "register_error_handlers",

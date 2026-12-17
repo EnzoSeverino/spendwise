@@ -39,6 +39,21 @@ ENTITY_ACCOUNT_ICON_KEYS: tuple[str, ...] = (
 
 ACCOUNT_ICON_KEYS: tuple[str, ...] = GENERIC_ACCOUNT_ICON_KEYS + ENTITY_ACCOUNT_ICON_KEYS
 
+GOAL_ICON_KEYS: frozenset[str] = frozenset(
+    {
+        "piggy-bank",
+        "plane",
+        "home",
+        "car",
+        "laptop",
+        "graduation-cap",
+        "heart-pulse",
+        "shield-check",
+        "gift",
+        "sparkles",
+    }
+)
+
 CATEGORY_TYPES: tuple[str, ...] = ("expense", "income")
 
 DEFAULT_CATEGORY_ICON_KEYS: tuple[str, ...] = (
@@ -120,6 +135,19 @@ class DemoBudgetSeed:
     months_ago: int
     category: str
     limit: str
+
+
+@dataclass(frozen=True)
+class DemoGoalSeed:
+    """One seeded savings goal for the demo account."""
+
+    name: str
+    target_amount: str
+    current_amount: str
+    months_ahead: int | None
+    icon_key: str
+    color: str
+    notes: str | None
 
 
 DEFAULT_CATEGORIES: tuple[CategorySeed, ...] = (
@@ -330,4 +358,34 @@ DEMO_BUDGETS: tuple[DemoBudgetSeed, ...] = (
     DemoBudgetSeed(0, "Transporte", "12000.00"),
     # 8.400.00 spend -> 120.0% exceeded
     DemoBudgetSeed(0, "Suscripciones", "7000.00"),
+)
+
+DEMO_GOALS: tuple[DemoGoalSeed, ...] = (
+    DemoGoalSeed(
+        "Fondo de emergencia",
+        "1500000.00",
+        "1020000.00",
+        4,
+        "shield-check",
+        "#006C49",
+        "Equivalente a 3 meses de gastos fijos",
+    ),
+    DemoGoalSeed(
+        "Viaje a Bariloche",
+        "850000.00",
+        "297500.00",
+        6,
+        "plane",
+        "#4648D4",
+        "Vuelos y hospedaje",
+    ),
+    DemoGoalSeed(
+        "Notebook de trabajo",
+        "950000.00",
+        "950000.00",
+        None,
+        "laptop",
+        "#6B38D4",
+        "Meta completada",
+    ),
 )

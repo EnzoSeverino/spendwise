@@ -10,7 +10,7 @@ from app.core import security
 from app.core.config import settings
 from app.core.db import engine
 from app.core.errors import demo_read_only, error_envelope, register_error_handlers
-from app.routers import accounts, auth, budgets, categories, dashboard, health, transactions
+from app.routers import accounts, auth, budgets, categories, dashboard, goals, health, transactions
 
 MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
@@ -89,4 +89,5 @@ def create_app() -> FastAPI:
     app.include_router(transactions.router)
     app.include_router(budgets.router)
     app.include_router(dashboard.router)
+    app.include_router(goals.router)
     return app

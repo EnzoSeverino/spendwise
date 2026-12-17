@@ -24,8 +24,10 @@ from app.main import create_app
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 
-# FKs between the five are satisfied by truncating them together.
-FRESH_TABLES = "users, accounts, categories, transactions, budgets"
+# FKs between the tables are satisfied by truncating them together.
+FRESH_TABLES = (
+    "users, accounts, categories, transactions, budgets, savings_goals, goal_contributions"
+)
 LOCAL_TEST_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 

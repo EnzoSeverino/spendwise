@@ -16,11 +16,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.catalogs import DEMO_ACCOUNTS, DEMO_BUDGETS, DEMO_TRANSACTIONS
+from app.core.catalogs import DEMO_ACCOUNTS, DEMO_BUDGETS, DEMO_GOALS, DEMO_TRANSACTIONS
 from app.core.security import hash_password_async
 from app.models.account import Account
 from app.models.budget import Budget
 from app.models.category import Category
+from app.models.goal import GoalContribution, SavingsGoal
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.services.user_seed import seed_starter_data
@@ -59,6 +60,7 @@ async def get_or_create_demo_user(session: AsyncSession) -> User:
         await seed_starter_data(session, user, accounts=DEMO_ACCOUNTS)
         await _seed_demo_transactions(session, user)
         await _seed_demo_budgets(session, user)
+        await _seed_demo_goals(session, user)
         await session.commit()
     except IntegrityError:
         await session.rollback()
@@ -131,3 +133,54 @@ async def _seed_demo_budgets(session: AsyncSession, user: User) -> None:
                 limit_amount=Decimal(seed.limit),
             )
         )
+
+
+def _future_date(today: date, months_ahead: int) -> date:
+    month_index = today.month - 1 + months_ahead
+    year = today.year + month_index // 12
+    month = month_index % 12 + 1
+    return date(year, month, min(today.day, monthrange(year, month)[1]))
+
+
+async def _seed_demo_goals(session: AsyncSession, user: User) -> None:
+    """Insert ``DEMO_GOALS`` and representative contributions in this transaction."""
+    today = _argentina_today()
+    seeded_goals: list[SavingsGoal] = []
+    for seed in DEMO_GOALS:
+        goal = SavingsGoal(
+            user_id=user.id,
+            name=seed.name,
+            target_amount=Decimal(seed.target_amount),
+            current_amount=Decimal(seed.current_amount),
+            target_date=(
+                _future_date(today, seed.months_ahead) if seed.months_ahead is not None else None
+            ),
+            icon_key=seed.icon_key,
+            color=seed.color,
+            notes=seed.notes,
+        )
+        session.add(goal)
+        seeded_goals.append(goal)
+
+    await session.flush()
+    first_goal = seeded_goals[0]
+    session.add(
+        GoalContribution(
+            goal_id=first_goal.id,
+            user_id=user.id,
+            kind="deposit",
+            amount=Decimal("620000.00"),
+            contribution_date=_seed_date(today, 2, 10),
+            note="Reserva inicial",
+        )
+    )
+    session.add(
+        GoalContribution(
+            goal_id=first_goal.id,
+            user_id=user.id,
+            kind="deposit",
+            amount=Decimal("400000.00"),
+            contribution_date=_seed_date(today, 1, 12),
+            note="Aporte mensual",
+        )
+    )

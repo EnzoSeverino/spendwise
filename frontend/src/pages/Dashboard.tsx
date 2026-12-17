@@ -10,6 +10,7 @@ import { useTransactions } from '../api/transactions'
 import { BudgetAlertsPanel } from '../components/BudgetAlertsPanel'
 import { CategoryDonutChart } from '../components/CategoryDonutChart'
 import { DashboardInsightsPanel } from '../components/DashboardInsightsPanel'
+import { GoalsSummaryPanel } from '../components/GoalsSummaryPanel'
 import { KpiCard } from '../components/KpiCard'
 import { LatestTransactions } from '../components/LatestTransactions'
 import { MonthlyEvolutionChart } from '../components/MonthlyEvolutionChart'
@@ -227,6 +228,8 @@ export default function Dashboard() {
               <BudgetAlertsPanel month={month} />
             </section>
           </div>
+
+          <GoalsSummaryPanel />
         </div>
       )}
     </section>

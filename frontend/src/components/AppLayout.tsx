@@ -7,6 +7,7 @@ import {
   PieChart,
   ReceiptText,
   Tags,
+  Target,
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
@@ -22,6 +23,7 @@ const NAV_ITEMS: Array<{ to: string; label: string; icon: LucideIcon }> = [
   { to: '/transactions', label: 'Transacciones', icon: ReceiptText },
   { to: '/accounts', label: 'Cuentas', icon: Wallet },
   { to: '/budgets', label: 'Presupuestos', icon: PieChart },
+  { to: '/goals', label: 'Metas', icon: Target },
   { to: '/categories', label: 'Categorías', icon: Tags },
 ]
 
