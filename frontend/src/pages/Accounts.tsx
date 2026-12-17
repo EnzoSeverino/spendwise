@@ -9,18 +9,14 @@ import {
   type AccountInput,
   type AccountType,
 } from '../api/accounts'
-import { ApiError } from '../api/client'
 import { useAuth } from '../auth/store'
 import { ACCOUNT_TYPE_LABELS, AccountSummaryCard } from '../components/AccountSummaryCard'
 import { DemoNotice } from '../components/DemoNotice'
 import { EntityLogo, ACCOUNT_ICON_KEYS } from '../components/EntityLogo'
 import { Modal } from '../components/Modal'
+import { errorMessage } from '../lib/errors'
 
 const ACCOUNT_TYPES: AccountType[] = ['cash', 'bank', 'wallet', 'card']
-
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor'
-}
 
 interface AccountFormProps {
   title: string
@@ -193,6 +189,11 @@ export default function Accounts() {
     updateAccount.mutate({ id: editing.id, input }, { onSuccess: closeForm })
   }
 
+  const closeDelete = () => {
+    setDeleting(null)
+    deleteAccount.reset()
+  }
+
   const handleDelete = () => {
     if (deleting === null) return
     // D11: demo confirmations never fire a mutation.
@@ -261,7 +262,10 @@ export default function Accounts() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDeleting(account)}
+                  onClick={() => {
+                    deleteAccount.reset()
+                    setDeleting(account)
+                  }}
                   className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
                   title="Eliminar cuenta"
                   aria-label={`Eliminar ${account.name}`}
@@ -320,7 +324,7 @@ export default function Accounts() {
       )}
 
       {deleting !== null && (
-        <Modal title="Eliminar cuenta" onClose={() => setDeleting(null)}>
+        <Modal title="Eliminar cuenta" onClose={closeDelete}>
           <p className="text-sm text-[#464554]">
             ¿Eliminar la cuenta <strong>{deleting.name}</strong>? Solo es posible si todavía no
             tiene movimientos.
@@ -339,7 +343,7 @@ export default function Accounts() {
           <div className="mt-4 flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setDeleting(null)}
+              onClick={closeDelete}
               className="rounded-lg border border-slate-300 px-4 py-3 md:py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancelar

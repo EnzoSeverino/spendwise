@@ -44,8 +44,8 @@ export const CATEGORIES_KEY = ['categories'] as const
 export function useCategories() {
   return useQuery({
     queryKey: CATEGORIES_KEY,
-    queryFn: async () =>
-      (await apiFetch<CategoryPayload[]>('/categories')).map(toCategory),
+    queryFn: async ({ signal }) =>
+      (await apiFetch<CategoryPayload[]>('/categories', { signal })).map(toCategory),
   })
 }
 

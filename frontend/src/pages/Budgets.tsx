@@ -8,23 +8,14 @@ import {
   type Budget,
   type BudgetInput,
 } from '../api/budgets'
-import { ApiError } from '../api/client'
 import { useAuth } from '../auth/store'
 import { BudgetFormModal } from '../components/BudgetFormModal'
 import { BudgetProgressBar } from '../components/BudgetProgressBar'
 import { DemoNotice } from '../components/DemoNotice'
 import { Modal } from '../components/Modal'
 import { MonthSelector } from '../components/MonthSelector'
-import { monthLabel } from '../lib/months'
-
-function currentMonth(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor'
-}
+import { errorMessage } from '../lib/errors'
+import { currentMonth, monthLabel } from '../lib/months'
 
 export default function Budgets() {
   const { user } = useAuth()
@@ -53,6 +44,11 @@ export default function Budgets() {
   const handleUpdate = (input: BudgetInput) => {
     if (editing === null) return
     updateBudget.mutate({ id: editing.id, input }, { onSuccess: closeForm })
+  }
+
+  const closeDelete = () => {
+    setDeleting(null)
+    deleteBudget.reset()
   }
 
   const handleDelete = () => {
@@ -155,7 +151,10 @@ export default function Budgets() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDeleting(budget)}
+                  onClick={() => {
+                    deleteBudget.reset()
+                    setDeleting(budget)
+                  }}
                   className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
                   title="Eliminar presupuesto"
                   aria-label={`Eliminar presupuesto de ${budget.category.name}`}
@@ -181,7 +180,7 @@ export default function Budgets() {
       )}
 
       {deleting !== null && (
-        <Modal title="Eliminar presupuesto" onClose={() => setDeleting(null)}>
+        <Modal title="Eliminar presupuesto" onClose={closeDelete}>
           <p className="text-sm text-[#464554]">
             ¿Eliminar el presupuesto de <strong>{deleting.category.name}</strong> de{' '}
             {monthLabel(deleting.month)}? Esta acción no se puede deshacer.
@@ -200,7 +199,7 @@ export default function Budgets() {
           <div className="mt-4 flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setDeleting(null)}
+              onClick={closeDelete}
               className="rounded-lg border border-slate-300 px-4 py-3 md:py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancelar

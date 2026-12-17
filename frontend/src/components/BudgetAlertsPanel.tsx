@@ -1,11 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useBudgets } from '../api/budgets'
-import { ApiError } from '../api/client'
+import { errorMessage } from '../lib/errors'
 import { BudgetProgressBar } from './BudgetProgressBar'
-
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor'
-}
 
 interface BudgetAlertsPanelProps {
   /** Calendar month as `YYYY-MM` — the panel follows the dashboard selector (D12). */

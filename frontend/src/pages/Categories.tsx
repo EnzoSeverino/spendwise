@@ -8,11 +8,11 @@ import {
   type Category,
   type CategoryType,
 } from '../api/categories'
-import { ApiError } from '../api/client'
 import { useAuth } from '../auth/store'
 import { CategoryIcon, CATEGORY_ICON_KEYS } from '../components/CategoryIcon'
 import { DemoNotice } from '../components/DemoNotice'
 import { Modal } from '../components/Modal'
+import { errorMessage } from '../lib/errors'
 
 const GROUPS: Array<{ type: CategoryType; title: string }> = [
   { type: 'expense', title: 'Gastos' },
@@ -37,10 +37,6 @@ const COLOR_SWATCHES = [
   '#00885D',
   '#005236',
 ]
-
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor'
-}
 
 interface CategoryFormProps {
   title: string
@@ -239,6 +235,11 @@ export default function Categories() {
     )
   }
 
+  const closeDelete = () => {
+    setDeleting(null)
+    deleteCategory.reset()
+  }
+
   const handleDelete = () => {
     if (deleting === null) return
     // D11: demo confirmations never fire a mutation.
@@ -345,7 +346,10 @@ export default function Categories() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setDeleting(category)}
+                          onClick={() => {
+                            deleteCategory.reset()
+                            setDeleting(category)
+                          }}
                           className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
                           title="Eliminar categoría"
                           aria-label={`Eliminar ${category.name}`}
@@ -399,7 +403,7 @@ export default function Categories() {
       )}
 
       {deleting !== null && (
-        <Modal title="Eliminar categoría" onClose={() => setDeleting(null)}>
+        <Modal title="Eliminar categoría" onClose={closeDelete}>
           <p className="text-sm text-[#464554]">
             ¿Eliminar la categoría <strong>{deleting.name}</strong>? Solo es posible si todavía no
             tiene transacciones ni presupuestos.
@@ -418,7 +422,7 @@ export default function Categories() {
           <div className="mt-4 flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setDeleting(null)}
+              onClick={closeDelete}
               className="rounded-lg border border-slate-300 px-4 py-3 md:py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancelar

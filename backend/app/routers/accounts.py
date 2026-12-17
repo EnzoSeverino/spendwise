@@ -127,7 +127,7 @@ async def create_account(
         await session.rollback()
         raise account_name_taken() from None
     await session.refresh(account)
-    return _to_out(account, await _balance_of(session, user, account))
+    return _to_out(account, account.initial_balance)
 
 
 @router.put("/{account_id}", response_model=AccountOut)

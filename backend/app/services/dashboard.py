@@ -26,6 +26,7 @@ from app.schemas.dashboard import (
 from app.services.balances import current_balances
 
 ZERO = Decimal("0.00")
+MONTH_PATTERN = r"^(19|20)\d{2}-(0[1-9]|1[0-2])$"
 
 
 def month_start(month: str) -> date:
@@ -110,13 +111,83 @@ async def balance_total(session: AsyncSession, user_id: uuid.UUID) -> tuple[Deci
     return total, active_accounts or 0
 
 
+async def _two_month_sums(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    previous_start: date,
+    start: date,
+    end: date,
+) -> tuple[Decimal, Decimal, Decimal, Decimal]:
+    """Current and previous month income/expense totals in one grouped query."""
+    row = (
+        await session.execute(
+            select(
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                (Transaction.transaction_date >= start)
+                                & (Transaction.type == "income"),
+                                Transaction.amount,
+                            )
+                        )
+                    ),
+                    0,
+                ),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                (Transaction.transaction_date >= start)
+                                & (Transaction.type == "expense"),
+                                Transaction.amount,
+                            )
+                        )
+                    ),
+                    0,
+                ),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                (Transaction.transaction_date < start)
+                                & (Transaction.type == "income"),
+                                Transaction.amount,
+                            )
+                        )
+                    ),
+                    0,
+                ),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                (Transaction.transaction_date < start)
+                                & (Transaction.type == "expense"),
+                                Transaction.amount,
+                            )
+                        )
+                    ),
+                    0,
+                ),
+            ).where(
+                Transaction.user_id == user_id,
+                Transaction.transaction_date >= previous_start,
+                Transaction.transaction_date < end,
+            )
+        )
+    ).one()
+    return row[0], row[1], row[2], row[3]
+
+
 async def kpis(session: AsyncSession, user_id: uuid.UUID, month: str) -> DashboardKpisOut:
     """BR-22 KPIs for ``month`` with the BR-23 variations (design D3)."""
     start = month_start(month)
     end = next_month_start(month)
     previous_start = month_start(previous_month(month))
-    income, expense = await month_sums(session, user_id, start, end)
-    previous_income, previous_expense = await month_sums(session, user_id, previous_start, start)
+    income, expense, previous_income, previous_expense = await _two_month_sums(
+        session, user_id, previous_start, start, end
+    )
     savings = income - expense
     previous_savings = previous_income - previous_expense
     total, active_accounts = await balance_total(session, user_id)

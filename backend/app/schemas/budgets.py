@@ -4,9 +4,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
-BudgetStatus = Literal["ok", "warning", "exceeded"]
+from app.services.dashboard import MONTH_PATTERN
 
-MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
+BudgetStatus = Literal["ok", "warning", "exceeded"]
 
 
 class BudgetInput(BaseModel):

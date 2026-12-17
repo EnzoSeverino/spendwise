@@ -96,12 +96,13 @@ function toQuery(filters: TransactionFilters): Record<string, string | number> {
 export function useTransactions(filters: TransactionFilters) {
   return useQuery({
     queryKey: transactionsKey(filters),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const params = new URLSearchParams(
         Object.entries(toQuery(filters)).map(([key, value]) => [key, String(value)]),
       ).toString()
       const payload = await apiFetch<TransactionPagePayload>(
         `/transactions${params === '' ? '' : `?${params}`}`,
+        { signal },
       )
       return { ...payload, items: payload.items.map(toTransaction) } satisfies TransactionPage
     },

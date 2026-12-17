@@ -6,11 +6,24 @@ export interface MonthOption {
   label: string
 }
 
+const MONTH_LABEL_FORMATTER = new Intl.DateTimeFormat('es-AR', {
+  month: 'long',
+  year: 'numeric',
+})
+
+export function currentMonth(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
+
 /** `2026-12` → `Diciembre 2026` (§5.7 month labels). */
 export function monthLabel(month: string): string {
+  if (!month) return ''
   const [year, monthNumber] = month.split('-').map(Number)
-  return new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' })
-    .format(new Date(year, monthNumber - 1, 1))
+  if (!Number.isInteger(year) || !Number.isInteger(monthNumber) || monthNumber < 1 || monthNumber > 12) {
+    return month
+  }
+  return MONTH_LABEL_FORMATTER.format(new Date(year, monthNumber - 1, 1))
     .replace(' de ', ' ')
     .replace(/^\w/, (letter) => letter.toUpperCase())
 }

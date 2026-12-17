@@ -69,7 +69,12 @@ def decode_access_token(token: str) -> dict[str, Any]:
     decide how to react (401 in the auth dependency, "pass through" in the
     demo guard middleware).
     """
-    return jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
+    return jwt.decode(
+        token,
+        settings.secret_key,
+        algorithms=[ALGORITHM],
+        options={"require": ["exp", "sub"]},
+    )
 
 
 async def get_current_user(

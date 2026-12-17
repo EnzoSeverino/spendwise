@@ -1,15 +1,10 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { monthLabel } from '../lib/months'
+import { currentMonth, monthLabel } from '../lib/months'
 
 function shiftMonth(month: string, delta: number): string {
   const [year, monthNumber] = month.split('-').map(Number)
   const shifted = new Date(year, monthNumber - 1 + delta, 1)
   return `${shifted.getFullYear()}-${String(shifted.getMonth() + 1).padStart(2, '0')}`
-}
-
-function currentMonth(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
 interface MonthSelectorProps {

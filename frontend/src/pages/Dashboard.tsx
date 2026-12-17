@@ -6,7 +6,6 @@ import {
   useDashboardEvolution,
   useDashboardKpis,
 } from '../api/dashboard'
-import { ApiError } from '../api/client'
 import { useTransactions } from '../api/transactions'
 import { BudgetAlertsPanel } from '../components/BudgetAlertsPanel'
 import { CategoryDonutChart } from '../components/CategoryDonutChart'
@@ -14,16 +13,8 @@ import { KpiCard } from '../components/KpiCard'
 import { LatestTransactions } from '../components/LatestTransactions'
 import { MonthlyEvolutionChart } from '../components/MonthlyEvolutionChart'
 import { MonthSelector } from '../components/MonthSelector'
-import { monthLabel } from '../lib/months'
-
-function currentMonth(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor'
-}
+import { errorMessage } from '../lib/errors'
+import { currentMonth, monthLabel } from '../lib/months'
 
 export default function Dashboard() {
   const [month, setMonth] = useState(currentMonth)
@@ -160,7 +151,11 @@ export default function Dashboard() {
                 <div className="mt-4 flex-1">
                   <CategoryDonutChart
                     items={distributionData.items}
-                    total={distributionData.items.reduce((sum, item) => sum + item.amount, 0)}
+                    total={
+                      kpiData !== undefined
+                        ? kpiData.expense
+                        : distributionData.items.reduce((sum, item) => sum + item.amount, 0)
+                    }
                   />
                 </div>
               )}

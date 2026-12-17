@@ -271,3 +271,14 @@ async def test_update_archived_category_returns_404(client: httpx.AsyncClient) -
 
     assert response.status_code == 404
     assert response.json()["code"] == "CATEGORY_NOT_FOUND"
+
+
+async def test_create_category_rejects_blank_whitespace_name(
+    client: httpx.AsyncClient,
+) -> None:
+    token = await _register(client, "ana@example.com")
+
+    response = await _create(client, token, name="   ")
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "VALIDATION_ERROR"

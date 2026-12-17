@@ -60,3 +60,18 @@ async def test_health_error_when_database_unreachable(
     # The process must survive the failure and keep serving requests.
     monkeypatch.setattr(health, "check_database", database_ok)
     assert (await client.get("/health")).status_code == 200
+
+
+async def test_unknown_route_and_wrong_method_use_error_envelope(
+    client: httpx.AsyncClient,
+) -> None:
+    not_found = await client.get("/api/does-not-exist")
+    wrong_method = await client.post("/health")
+
+    assert not_found.status_code == 404
+    assert not_found.json() == {"code": "NOT_FOUND", "message": "Recurso no encontrado"}
+    assert wrong_method.status_code == 405
+    assert wrong_method.json() == {
+        "code": "METHOD_NOT_ALLOWED",
+        "message": "Método no permitido",
+    }

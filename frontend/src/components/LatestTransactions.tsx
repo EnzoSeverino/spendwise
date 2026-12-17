@@ -1,13 +1,9 @@
 import { Link } from 'react-router-dom'
-import { ApiError } from '../api/client'
 import { useTransactions } from '../api/transactions'
+import { errorMessage } from '../lib/errors'
 import { AccountBadge } from './AccountBadge'
 import { CategoryIcon } from './CategoryIcon'
 import { formatARS, formatTransactionDate } from '../lib/format'
-
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor'
-}
 
 interface LatestTransactionsProps {
   /** Calendar month as `YYYY-MM`. */

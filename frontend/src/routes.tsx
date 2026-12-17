@@ -1,15 +1,16 @@
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './auth/store'
 import AppLayout from './components/AppLayout'
-import Accounts from './pages/Accounts'
-import Budgets from './pages/Budgets'
-import Categories from './pages/Categories'
-import Dashboard from './pages/Dashboard'
-import Landing from './pages/Landing'
-import Login from './pages/Login'
-import Register from './pages/Register'
-import Transactions from './pages/Transactions'
+
+const Accounts = lazy(() => import('./pages/Accounts'))
+const Budgets = lazy(() => import('./pages/Budgets'))
+const Categories = lazy(() => import('./pages/Categories'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Landing = lazy(() => import('./pages/Landing'))
+const Login = lazy(() => import('./pages/Login'))
+const Register = lazy(() => import('./pages/Register'))
+const Transactions = lazy(() => import('./pages/Transactions'))
 
 function LoadingShell() {
   const { bootstrapError, retryBootstrap, endSession } = useAuth()
@@ -81,18 +82,20 @@ function PublicHome() {
 
 export function AppRoutes() {
   return (
-    <Routes>
-      <Route path="/" element={<PublicHome />} />
-      <Route path="/login" element={<Login />} />
-      <Route path="/register" element={<Register />} />
-      <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/accounts" element={<Accounts />} />
-        <Route path="/categories" element={<Categories />} />
-        <Route path="/transactions" element={<Transactions />} />
-        <Route path="/budgets" element={<Budgets />} />
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <Suspense fallback={<LoadingShell />}>
+      <Routes>
+        <Route path="/" element={<PublicHome />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/accounts" element={<Accounts />} />
+          <Route path="/categories" element={<Categories />} />
+          <Route path="/transactions" element={<Transactions />} />
+          <Route path="/budgets" element={<Budgets />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
   )
 }

@@ -1,8 +1,7 @@
 import { Pencil, Plus, Trash2 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
-import { useAccounts, type Account } from '../api/accounts'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useAccounts } from '../api/accounts'
 import { useCategories, type CategoryType } from '../api/categories'
-import { ApiError } from '../api/client'
 import {
   useCreateTransaction,
   useDeleteTransaction,
@@ -19,6 +18,7 @@ import { CategoryIcon } from '../components/CategoryIcon'
 import { DemoNotice } from '../components/DemoNotice'
 import { EntityLogo } from '../components/EntityLogo'
 import { Modal } from '../components/Modal'
+import { errorMessage } from '../lib/errors'
 import { formatARS, formatTransactionDate } from '../lib/format'
 import { monthOptions } from '../lib/months'
 
@@ -37,10 +37,6 @@ const INITIAL_FILTERS: TransactionFilters = {
   month: null,
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor'
-}
-
 function todayISO(): string {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
@@ -52,11 +48,25 @@ const FIELD_CLASSES =
   'w-full rounded-lg border border-[#C7C4D7]/50 bg-white text-[14px] text-[#171B26] placeholder:text-[#767586] focus:border-[#6366F1] focus:outline-none focus:ring-[3px] focus:ring-[#6366F1]/15'
 const SELECT_CLASSES = `${FIELD_CLASSES} py-3 md:py-2 pl-3 pr-9`
 
+interface FormCategoryOption {
+  id: string
+  name: string
+  type: CategoryType
+  isArchived?: boolean
+}
+
+interface FormAccountOption {
+  id: string
+  name: string
+  icon_key: string
+  isArchived?: boolean
+}
+
 interface TransactionFormProps {
   title: string
   initial: TransactionInput
-  categories: { id: string; name: string; type: CategoryType }[]
-  accounts: Account[]
+  categories: FormCategoryOption[]
+  accounts: FormAccountOption[]
   submitLabel: string
   isPending: boolean
   /** D11: demo sessions explore the form but never submit. */
@@ -88,7 +98,13 @@ function TransactionForm({
   const [localError, setLocalError] = useState<string | null>(null)
 
   const typeCategories = categories.filter((category) => category.type === type)
-  const selectedAccount = accounts.find((account) => account.id === accountId)
+  const effectiveCategoryId = typeCategories.some((category) => category.id === categoryId)
+    ? categoryId
+    : (typeCategories[0]?.id ?? '')
+  const effectiveAccountId = accounts.some((account) => account.id === accountId)
+    ? accountId
+    : (accounts[0]?.id ?? '')
+  const selectedAccount = accounts.find((account) => account.id === effectiveAccountId)
 
   const handleType = (next: CategoryType) => {
     setType(next)
@@ -103,6 +119,10 @@ function TransactionForm({
     event.preventDefault()
     // D11: the demo submit path is a no-op — not even Enter can fire a request.
     if (isDemo) return
+    if (!effectiveAccountId || !effectiveCategoryId) {
+      setLocalError('Seleccioná una cuenta y una categoría válidas')
+      return
+    }
     if (!(Number(amount) > 0)) {
       setLocalError('El monto debe ser mayor a cero')
       return
@@ -112,8 +132,8 @@ function TransactionForm({
       type,
       amount,
       transaction_date: transactionDate,
-      account_id: accountId,
-      category_id: categoryId,
+      account_id: effectiveAccountId,
+      category_id: effectiveCategoryId,
       description: description === '' ? null : description,
     })
   }
@@ -159,13 +179,13 @@ function TransactionForm({
           <select
             id="transaction-category"
             required
-            value={categoryId}
+            value={effectiveCategoryId}
             onChange={(event) => setCategoryId(event.target.value)}
             className={`mt-1 ${SELECT_CLASSES}`}
           >
             {typeCategories.map((category) => (
               <option key={category.id} value={category.id}>
-                {category.name}
+                {category.isArchived ? `${category.name} (archivada)` : category.name}
               </option>
             ))}
           </select>
@@ -183,13 +203,13 @@ function TransactionForm({
             <select
               id="transaction-account"
               required
-              value={accountId}
+              value={effectiveAccountId}
               onChange={(event) => setAccountId(event.target.value)}
               className="w-full border-0 bg-transparent py-3 md:py-2 text-[14px] text-[#171B26] focus:outline-none"
             >
               {accounts.map((account) => (
                 <option key={account.id} value={account.id}>
-                  {account.name}
+                  {account.isArchived ? `${account.name} (archivada)` : account.name}
                 </option>
               ))}
             </select>
@@ -278,6 +298,7 @@ export default function Transactions() {
   const { data: accounts } = useAccounts()
   const { data: categories } = useCategories()
   const [filters, setFilters] = useState<TransactionFilters>(INITIAL_FILTERS)
+  const [searchInput, setSearchInput] = useState('')
   const transactions = useTransactions(filters)
   const createTransaction = useCreateTransaction()
   const updateTransaction = useUpdateTransaction()
@@ -286,6 +307,15 @@ export default function Transactions() {
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<Transaction | null>(null)
   const [deleting, setDeleting] = useState<Transaction | null>(null)
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setFilters((prev) =>
+        prev.search === searchInput ? prev : { ...prev, search: searchInput, page: 1 },
+      )
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [searchInput])
 
   // Any filter change resets the window to the first page (design D10).
   const setFilter = (patch: Partial<TransactionFilters>) =>
@@ -298,6 +328,11 @@ export default function Transactions() {
     updateTransaction.reset()
   }
 
+  const closeDelete = () => {
+    setDeleting(null)
+    deleteTransaction.reset()
+  }
+
   const handleCreate = (input: TransactionInput) => {
     createTransaction.mutate(input, { onSuccess: closeForm })
   }
@@ -307,6 +342,9 @@ export default function Transactions() {
     updateTransaction.mutate({ id: editing.id, input }, { onSuccess: closeForm })
   }
 
+  const page = transactions.data
+  const canCreate = (accounts ?? []).length > 0
+
   const handleDelete = () => {
     if (deleting === null) return
     // D11: demo confirmations never fire a mutation.
@@ -315,19 +353,38 @@ export default function Transactions() {
       onSuccess: () => {
         setDeleting(null)
         deleteTransaction.reset()
+        if (page !== undefined && page.items.length === 1 && filters.page > 1) {
+          setFilters((prev) => ({ ...prev, page: Math.max(1, prev.page - 1) }))
+        }
       },
     })
   }
 
   const openCreate = () => {
+    if (!canCreate) return
     createTransaction.reset()
     updateTransaction.reset()
     setCreating(true)
   }
 
-  const page = transactions.data
-  const monthChoices = monthOptions(12)
+  const monthChoices = useMemo(() => monthOptions(12), [])
   const totalPages = page !== undefined ? Math.max(1, Math.ceil(page.total / page.page_size)) : 1
+
+  const formAccounts = useMemo<FormAccountOption[]>(() => {
+    const active: FormAccountOption[] = accounts ?? []
+    if (editing !== null && !active.some((account) => account.id === editing.account.id)) {
+      return [...active, { ...editing.account, isArchived: true }]
+    }
+    return active
+  }, [accounts, editing])
+
+  const formCategories = useMemo<FormCategoryOption[]>(() => {
+    const active: FormCategoryOption[] = categories ?? []
+    if (editing !== null && !active.some((category) => category.id === editing.category.id)) {
+      return [...active, { ...editing.category, isArchived: true }]
+    }
+    return active
+  }, [categories, editing])
 
   // D7: the two zero-result views are different dead ends — no history at all
   // versus filters that match nothing.
@@ -358,7 +415,9 @@ export default function Transactions() {
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#4648D4] px-4 py-3 text-[14px] md:py-2.5 font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95 sm:w-auto"
+          disabled={!canCreate}
+          title={!canCreate ? 'Necesitás al menos una cuenta activa' : undefined}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#4648D4] px-4 py-3 text-[14px] md:py-2.5 font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
         >
           <Plus size={18} />
           Nuevo movimiento
@@ -383,8 +442,8 @@ export default function Transactions() {
           <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-5 md:gap-3">
             <input
               type="search"
-              value={filters.search}
-              onChange={(event) => setFilter({ search: event.target.value })}
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
               placeholder="Buscar por descripción…"
               aria-label="Buscar por descripción"
               className={`col-span-2 px-3 py-3 md:py-2 md:col-span-1 ${FIELD_CLASSES}`}
@@ -458,7 +517,10 @@ export default function Transactions() {
                 </p>
                 <button
                   type="button"
-                  onClick={() => setFilters({ ...INITIAL_FILTERS })}
+                  onClick={() => {
+                    setSearchInput('')
+                    setFilters({ ...INITIAL_FILTERS })
+                  }}
                   className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[#C7C4D7]/70 bg-white px-4 py-3 text-[14px] md:py-2.5 font-semibold text-[#4648D4] shadow-sm transition-all hover:bg-[#E1E0FF]/30 active:scale-95"
                 >
                   Limpiar filtros
@@ -473,7 +535,9 @@ export default function Transactions() {
                 <button
                   type="button"
                   onClick={openCreate}
-                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-3 text-[14px] md:py-2.5 font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95"
+                  disabled={!canCreate}
+                  title={!canCreate ? 'Necesitás al menos una cuenta activa' : undefined}
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-3 text-[14px] md:py-2.5 font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Plus size={18} />
                   Nuevo movimiento
@@ -557,7 +621,10 @@ export default function Transactions() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => setDeleting(transaction)}
+                            onClick={() => {
+                              deleteTransaction.reset()
+                              setDeleting(transaction)
+                            }}
                             className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
                             title="Eliminar movimiento"
                             aria-label={`Eliminar ${transaction.description ?? transaction.category.name}`}
@@ -625,7 +692,10 @@ export default function Transactions() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setDeleting(transaction)}
+                          onClick={() => {
+                            deleteTransaction.reset()
+                            setDeleting(transaction)
+                          }}
                           className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
                           title="Eliminar movimiento"
                           aria-label={`Eliminar ${transaction.description ?? transaction.category.name}`}
@@ -684,12 +754,12 @@ export default function Transactions() {
         </>
       )}
 
-      {(creating || editing !== null) && (accounts ?? []).length > 0 && (
+      {((creating && canCreate) || editing !== null) && (
         <TransactionForm
           title={editing !== null ? 'Editar movimiento' : 'Nuevo movimiento'}
           submitLabel={editing !== null ? 'Guardar cambios' : 'Registrar movimiento'}
-          categories={categories ?? []}
-          accounts={accounts ?? []}
+          categories={formCategories}
+          accounts={formAccounts}
           isPending={createTransaction.isPending || updateTransaction.isPending}
           isDemo={isDemo}
           error={
@@ -727,7 +797,7 @@ export default function Transactions() {
       )}
 
       {deleting !== null && (
-        <Modal title="Eliminar movimiento" onClose={() => setDeleting(null)}>
+        <Modal title="Eliminar movimiento" onClose={closeDelete}>
           <p className="text-sm text-[#464554]">
             ¿Eliminar el movimiento{' '}
             <strong>{deleting.description ?? deleting.category.name}</strong> del{' '}
@@ -747,7 +817,7 @@ export default function Transactions() {
           <div className="mt-4 flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setDeleting(null)}
+              onClick={closeDelete}
               className="rounded-lg border border-slate-300 px-4 py-3 md:py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancelar

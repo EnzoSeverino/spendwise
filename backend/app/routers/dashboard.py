@@ -17,11 +17,9 @@ from app.schemas.dashboard import (
     DashboardKpisOut,
 )
 from app.services import dashboard as dashboard_service
+from app.services.dashboard import MONTH_PATTERN
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
-
-# Same month grammar as the transactions list filter (design D1).
-MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
 
 
 @router.get("/kpis", response_model=DashboardKpisOut)

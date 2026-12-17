@@ -610,7 +610,7 @@ async def test_dashboard_endpoints_reject_a_malformed_month(client: httpx.AsyncC
         "/api/dashboard/evolution",
         "/api/dashboard/expenses-by-category",
     ):
-        for bad_month in ("2026-13", "2026-1", "diciembre"):
+        for bad_month in ("2026-13", "2026-1", "diciembre", "0000-01", "9999-12"):
             response = await client.get(path, params={"month": bad_month}, headers=_auth(token))
             assert response.status_code == 422, (path, bad_month)
             assert response.json()["code"] == "VALIDATION_ERROR"

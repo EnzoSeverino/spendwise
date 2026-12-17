@@ -47,7 +47,8 @@ export const ACCOUNTS_KEY = ['accounts'] as const
 export function useAccounts() {
   return useQuery({
     queryKey: ACCOUNTS_KEY,
-    queryFn: async () => (await apiFetch<AccountPayload[]>('/accounts')).map(toAccount),
+    queryFn: async ({ signal }) =>
+      (await apiFetch<AccountPayload[]>('/accounts', { signal })).map(toAccount),
   })
 }
 

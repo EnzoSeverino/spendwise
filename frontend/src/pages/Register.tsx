@@ -1,12 +1,9 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError, apiFetch } from '../api/client'
+import { apiFetch } from '../api/client'
 import { useAuth, type TokenEnvelope } from '../auth/store'
-
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor'
-}
+import { errorMessage } from '../lib/errors'
 
 export default function Register() {
   const navigate = useNavigate()

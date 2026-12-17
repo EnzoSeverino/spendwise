@@ -114,17 +114,21 @@ function toDashboardCategoryDistribution(
 export function useDashboardKpis(month: string) {
   return useQuery({
     queryKey: ['dashboard', 'kpis', month],
-    queryFn: async () =>
-      toDashboardKpis(await apiFetch<DashboardKpisPayload>(`/dashboard/kpis?month=${month}`)),
+    queryFn: async ({ signal }) =>
+      toDashboardKpis(
+        await apiFetch<DashboardKpisPayload>(`/dashboard/kpis?month=${month}`, { signal }),
+      ),
   })
 }
 
 export function useDashboardEvolution(month: string) {
   return useQuery({
     queryKey: ['dashboard', 'evolution', month],
-    queryFn: async () =>
+    queryFn: async ({ signal }) =>
       toDashboardEvolution(
-        await apiFetch<DashboardEvolutionPayload>(`/dashboard/evolution?month=${month}`),
+        await apiFetch<DashboardEvolutionPayload>(`/dashboard/evolution?month=${month}`, {
+          signal,
+        }),
       ),
   })
 }
@@ -132,10 +136,11 @@ export function useDashboardEvolution(month: string) {
 export function useDashboardCategoryDistribution(month: string) {
   return useQuery({
     queryKey: ['dashboard', 'distribution', month],
-    queryFn: async () =>
+    queryFn: async ({ signal }) =>
       toDashboardCategoryDistribution(
         await apiFetch<DashboardCategoryDistributionPayload>(
           `/dashboard/expenses-by-category?month=${month}`,
+          { signal },
         ),
       ),
   })

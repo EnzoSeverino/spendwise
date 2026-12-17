@@ -52,8 +52,8 @@ export const BUDGETS_KEY = ['budgets'] as const
 export function useBudgets(month: string) {
   return useQuery({
     queryKey: ['budgets', month],
-    queryFn: async () =>
-      (await apiFetch<BudgetPayload[]>(`/budgets?month=${month}`)).map(toBudget),
+    queryFn: async ({ signal }) =>
+      (await apiFetch<BudgetPayload[]>(`/budgets?month=${month}`, { signal })).map(toBudget),
   })
 }
 

@@ -23,6 +23,11 @@ class AccountIn(BaseModel):
     icon_key: str
     initial_balance: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
 
+    @field_validator("name", mode="before")
+    @classmethod
+    def _strip_name(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
     @field_validator("icon_key")
     @classmethod
     def icon_key_allowed(cls, value: str) -> str:

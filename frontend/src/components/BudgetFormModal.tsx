@@ -1,14 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { ApiError } from '../api/client'
 import { useCategories } from '../api/categories'
 import type { Budget, BudgetInput } from '../api/budgets'
+import { errorMessage } from '../lib/errors'
 import { monthLabel } from '../lib/months'
 import { DemoNotice } from './DemoNotice'
 import { Modal } from './Modal'
-
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor'
-}
 
 const FIELD_CLASSES =
   'w-full rounded-lg border border-[#C7C4D7]/50 bg-white text-[14px] text-[#171B26] placeholder:text-[#767586] focus:border-[#6366F1] focus:outline-none focus:ring-[3px] focus:ring-[#6366F1]/15'

@@ -1201,3 +1201,59 @@ async def test_demo_history_is_never_duplicated(client: httpx.AsyncClient) -> No
 
     assert me_second.json()["id"] == me_first.json()["id"]
     assert (await _list_transactions(client, second))["total"] == before
+
+
+async def test_search_escapes_like_wildcards_and_ignores_blank_queries(
+    client: httpx.AsyncClient,
+) -> None:
+    token, _ = await _register(client, "ana@example.com")
+    account_id = await _create_account(client, token, name="Caja", initial_balance="500.00")
+    expense_category = await _category_id(client, token, "Alimentación")
+
+    await _create_transaction(
+        client,
+        token,
+        account_id=account_id,
+        category_id=expense_category,
+        movement_type="expense",
+        amount="100.00",
+        description="Descuento 100% efectivo",
+    )
+    await _create_transaction(
+        client,
+        token,
+        account_id=account_id,
+        category_id=expense_category,
+        movement_type="expense",
+        amount="50.00",
+        description="Café_cortado",
+    )
+    await _create_transaction(
+        client,
+        token,
+        account_id=account_id,
+        category_id=expense_category,
+        movement_type="expense",
+        amount="25.00",
+        description="Supermercado",
+    )
+
+    percent_page = await _list_transactions(client, token, search="100%")
+    underscore_page = await _list_transactions(client, token, search="_")
+    blank_page = await _list_transactions(client, token, search="   ")
+
+    assert [item["description"] for item in percent_page["items"]] == ["Descuento 100% efectivo"]
+    assert [item["description"] for item in underscore_page["items"]] == ["Café_cortado"]
+    assert blank_page["total"] == 3
+
+
+async def test_list_transactions_rejects_out_of_range_month_years(
+    client: httpx.AsyncClient,
+) -> None:
+    token, _ = await _register(client, "ana@example.com")
+    for bad_month in ("0000-01", "9999-12"):
+        response = await client.get(
+            "/api/transactions", params={"month": bad_month}, headers=_auth(token)
+        )
+        assert response.status_code == 422
+        assert response.json()["code"] == "VALIDATION_ERROR"

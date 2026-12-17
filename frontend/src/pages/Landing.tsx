@@ -1,7 +1,8 @@
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { ApiError, apiFetch } from '../api/client'
+import { apiFetch } from '../api/client'
 import { useAuth, type TokenEnvelope } from '../auth/store'
+import { errorMessage } from '../lib/errors'
 import { LandingCtaBanner } from '../components/landing/LandingCtaBanner'
 import { LandingCategories } from '../components/landing/LandingCategories'
 import { LandingFooter } from '../components/landing/LandingFooter'
@@ -10,10 +11,6 @@ import { LandingNavbar } from '../components/landing/LandingNavbar'
 import { LandingPillars } from '../components/landing/LandingPillars'
 import { LandingPreview } from '../components/landing/LandingPreview'
 import { LandingStats } from '../components/landing/LandingStats'
-
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor'
-}
 
 /** §6.1 composition (D2) + the single demo entry mutation (D5). */
 export default function Landing() {

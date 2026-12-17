@@ -32,6 +32,7 @@ from app.schemas.transaction import (
     TransactionType,
     TransactionUpdateIn,
 )
+from app.services.dashboard import MONTH_PATTERN, month_start, next_month_start
 
 router = APIRouter(prefix="/api/transactions", tags=["transactions"])
 
@@ -102,15 +103,15 @@ def _to_out(transaction: Transaction, account: Account, category: Category) -> T
 async def list_transactions(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=10000),
     page_size: int = Query(20, ge=1, le=100),
     movement_type: TransactionType | None = Query(default=None, alias="type"),
     category_id: uuid.UUID | None = None,
     account_id: uuid.UUID | None = None,
-    month: str | None = Query(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    month: str | None = Query(default=None, pattern=MONTH_PATTERN),
     date_from: date | None = None,
     date_to: date | None = None,
-    search: str | None = None,
+    search: str | None = Query(default=None, max_length=140),
 ) -> TransactionPageOut:
     # D5: month XOR date range keeps the date semantics unambiguous.
     if month is not None and (date_from is not None or date_to is not None):
@@ -126,20 +127,16 @@ async def list_transactions(
     if account_id is not None:
         filters.append(Transaction.account_id == account_id)
     if month is not None:
-        year, month_number = (int(part) for part in month.split("-"))
-        month_start = date(year, month_number, 1)
-        if month_number == 12:
-            month_end = date(year + 1, 1, 1)
-        else:
-            month_end = date(year, month_number + 1, 1)
-        filters.append(Transaction.transaction_date >= month_start)
-        filters.append(Transaction.transaction_date < month_end)
+        filters.append(Transaction.transaction_date >= month_start(month))
+        filters.append(Transaction.transaction_date < next_month_start(month))
     if date_from is not None:
         filters.append(Transaction.transaction_date >= date_from)
     if date_to is not None:
         filters.append(Transaction.transaction_date <= date_to)
-    if search:
-        filters.append(Transaction.description.ilike(f"%{search}%"))
+    term = search.strip() if search is not None else ""
+    if term:
+        escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        filters.append(Transaction.description.ilike(f"%{escaped}%", escape="\\"))
 
     total = await session.scalar(
         select(func.count()).select_from(Transaction).where(*filters)
