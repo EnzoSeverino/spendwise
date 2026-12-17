@@ -44,8 +44,8 @@ export const CATEGORIES_KEY = ['categories'] as const
 export function useCategories() {
   return useQuery({
     queryKey: CATEGORIES_KEY,
-    queryFn: async () =>
-      (await apiFetch<CategoryPayload[]>('/categories')).map(toCategory),
+    queryFn: async ({ signal }) =>
+      (await apiFetch<CategoryPayload[]>('/categories', { signal })).map(toCategory),
   })
 }
 
@@ -73,7 +73,13 @@ export function useUpdateCategory() {
           body: JSON.stringify(input),
         }),
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY })
+      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ['budgets'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['recurring'] })
+    },
   })
 }
 
@@ -88,6 +94,12 @@ export function useDeleteCategory() {
       })
       return payload !== undefined ? toCategory(payload) : null
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: CATEGORIES_KEY })
+      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ['budgets'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['recurring'] })
+    },
   })
 }

@@ -2,6 +2,7 @@
 reusable `get_current_user` dependency for protected routes.
 """
 
+import asyncio
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -18,12 +19,15 @@ from app.core.errors import unauthorized
 from app.models.user import User
 
 ALGORITHM = "HS256"
+BCRYPT_ROUNDS = 12
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+    return bcrypt.hashpw(
+        password.encode("utf-8"), bcrypt.gensalt(rounds=BCRYPT_ROUNDS)
+    ).decode("utf-8")
 
 
 def verify_password(password: str, password_hash: str) -> bool:
@@ -31,6 +35,21 @@ def verify_password(password: str, password_hash: str) -> bool:
         return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
     except ValueError:
         return False
+
+
+# Computed once at startup so login can spend comparable bcrypt time when a user
+# does not exist or is the demo account (mitigates email-enumeration timing).
+DUMMY_PASSWORD_HASH = hash_password("spendwise-dummy-timing-guard")
+
+
+async def hash_password_async(password: str) -> str:
+    """Offload CPU-bound bcrypt hashing off the asyncio event loop."""
+    return await asyncio.to_thread(hash_password, password)
+
+
+async def verify_password_async(password: str, password_hash: str) -> bool:
+    """Offload CPU-bound bcrypt verification off the asyncio event loop."""
+    return await asyncio.to_thread(verify_password, password, password_hash)
 
 
 def create_access_token(*, user_id: uuid.UUID | str, email: str, is_demo: bool) -> str:
@@ -53,7 +72,12 @@ def decode_access_token(token: str) -> dict[str, Any]:
     decide how to react (401 in the auth dependency, "pass through" in the
     demo guard middleware).
     """
-    return jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
+    return jwt.decode(
+        token,
+        settings.secret_key,
+        algorithms=[ALGORITHM],
+        options={"require": ["exp", "sub"]},
+    )
 
 
 async def get_current_user(

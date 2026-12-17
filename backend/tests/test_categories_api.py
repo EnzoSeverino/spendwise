@@ -256,3 +256,29 @@ async def test_archived_categories_are_excluded_from_the_listing(
     assert "Visible" in names
     # The 11 seeded defaults stay listed.
     assert len(names) == 12
+
+
+async def test_update_archived_category_returns_404(client: httpx.AsyncClient) -> None:
+    token = await _register(client, "ana@example.com")
+    archived_id = (await _create(client, token, name="Archivada")).json()["id"]
+    await _set_inactive(client, token, archived_id)
+
+    response = await client.put(
+        f"/api/categories/{archived_id}",
+        headers=_auth(token),
+        json={"name": "Archivada", "color": "#D97706", "icon_key": "paw_print"},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "CATEGORY_NOT_FOUND"
+
+
+async def test_create_category_rejects_blank_whitespace_name(
+    client: httpx.AsyncClient,
+) -> None:
+    token = await _register(client, "ana@example.com")
+
+    response = await _create(client, token, name="   ")
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "VALIDATION_ERROR"

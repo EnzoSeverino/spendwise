@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { Budget, BudgetStatus } from '../api/budgets'
-import { formatARS } from '../lib/format'
+import { currencyPrefix, formatARS } from '../lib/format'
+import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 import { CategoryIcon } from './CategoryIcon'
 
 /** §5.5 threshold table: bar fills by state. */
@@ -29,12 +30,14 @@ const ALERT_PILL_CLASSES: Record<'warning' | 'exceeded', string> = {
   exceeded: 'bg-[#FFDAD6] text-[#93000A]',
 }
 
+const PERCENT_FORMATTER = new Intl.NumberFormat('es-AR', {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 1,
+})
+
 /** es-AR percentage like `85` / `81,7` (the pill adds `% alcanzado`). */
 function formatPercentage(value: number): string {
-  return new Intl.NumberFormat('es-AR', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 1,
-  }).format(value)
+  return PERCENT_FORMATTER.format(value)
 }
 
 interface BudgetProgressBarProps {
@@ -44,7 +47,9 @@ interface BudgetProgressBarProps {
 
 /** DESIGN.md §5.5 semantic progress row, shared by both surfaces (D10). */
 export function BudgetProgressBar({ budget }: BudgetProgressBarProps) {
-  const { category, limit_amount, spent_amount, percentage, status } = budget
+  const { hidden } = usePrivacy()
+  const { category, limit_amount, spent_amount, percentage, status, currency } = budget
+  const prefix = currencyPrefix(currency)
 
   return (
     <div>
@@ -59,6 +64,11 @@ export function BudgetProgressBar({ budget }: BudgetProgressBarProps) {
           <span className="min-w-0 truncate text-[14px] font-semibold text-[#171B26]">
             {category.name}
           </span>
+          {currency === 'USD' && (
+            <span className="shrink-0 rounded bg-[#6FFBBE]/50 px-1.5 py-0.5 text-[10px] font-semibold text-[#006C49]">
+              USD
+            </span>
+          )}
           {status !== 'ok' && (
             <span
               className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[12px] font-semibold tabular-nums ${ALERT_PILL_CLASSES[status]}`}
@@ -70,13 +80,23 @@ export function BudgetProgressBar({ budget }: BudgetProgressBarProps) {
           )}
         </div>
         <p className="shrink-0 whitespace-nowrap text-[13px] tabular-nums text-[#171B26]">
-          <strong className="tabular-nums" style={{ color: SPENT_COLORS[status] }}>
-            $ {formatARS(spent_amount)}
+          <strong
+            className="tabular-nums"
+            style={hidden ? undefined : { color: SPENT_COLORS[status] }}
+          >
+            {prefix} {hidden ? MASKED_AMOUNT : formatARS(spent_amount)}
           </strong>{' '}
-          / $ {formatARS(limit_amount)}
+          / {prefix} {hidden ? MASKED_AMOUNT : formatARS(limit_amount)}
         </p>
       </div>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-[#EBEDFC]">
+      <div
+        role="progressbar"
+        aria-valuenow={Math.round(percentage)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={`Presupuesto de ${category.name}: ${formatPercentage(percentage)}% usado`}
+        className="h-2 w-full overflow-hidden rounded-full bg-[#EBEDFC]"
+      >
         <div
           className="h-full rounded-full transition-all duration-300 motion-reduce:transition-none"
           style={{

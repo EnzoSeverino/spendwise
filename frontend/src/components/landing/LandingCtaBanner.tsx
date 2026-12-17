@@ -5,11 +5,12 @@ import { ScrollReveal } from './ScrollReveal'
 interface LandingCtaBannerProps {
   onDemo: () => void
   isPending: boolean
+  isSlow: boolean
   error: string | null
 }
 
 /** §6.1.7: contained dark CTA banner with the two entry points. */
-export function LandingCtaBanner({ onDemo, isPending, error }: LandingCtaBannerProps) {
+export function LandingCtaBanner({ onDemo, isPending, isSlow, error }: LandingCtaBannerProps) {
   return (
     <section className="bg-white py-24">
       <ScrollReveal className="px-4 md:px-8">
@@ -44,6 +45,15 @@ export function LandingCtaBanner({ onDemo, isPending, error }: LandingCtaBannerP
                 {isPending ? 'Entrando…' : 'Probar Demo'}
               </button>
             </div>
+
+            {isSlow && (
+              <p
+                role="status"
+                className="mx-auto mt-4 max-w-xl rounded-lg border border-[#767586]/40 bg-[#2C303B]/70 px-4 py-2.5 text-center text-[13px] text-[#C7C4D7]"
+              >
+                Iniciando el servidor, esto puede demorar unos segundos la primera vez…
+              </p>
+            )}
 
             {error !== null && (
               <p

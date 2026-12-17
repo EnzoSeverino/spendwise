@@ -30,8 +30,30 @@ async def current_balances(session: AsyncSession, user_id: uuid.UUID) -> dict[uu
                 "current_balance"
             ),
         )
-        .outerjoin(Transaction, Transaction.account_id == Account.id)
+        .outerjoin(
+            Transaction,
+            (Transaction.account_id == Account.id) & (Transaction.user_id == user_id),
+        )
         .where(Account.user_id == user_id)
         .group_by(Account.id, Account.initial_balance)
     )
-    return {account_id: current_balance for account_id, current_balance in rows}
+    incoming_rows = await session.execute(
+        select(
+            Transaction.destination_account_id,
+            func.coalesce(func.sum(Transaction.amount), 0),
+        )
+        .where(
+            Transaction.user_id == user_id,
+            Transaction.type == "transfer",
+            Transaction.destination_account_id.is_not(None),
+        )
+        .group_by(Transaction.destination_account_id)
+    )
+    incoming = {
+        account_id: amount for account_id, amount in incoming_rows if account_id is not None
+    }
+    zero = Decimal("0.00")
+    return {
+        account_id: current_balance + incoming.get(account_id, zero)
+        for account_id, current_balance in rows
+    }

@@ -1,15 +1,35 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { ApiError, apiFetch } from '../api/client'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { apiFetch } from '../api/client'
 import { useAuth, type TokenEnvelope } from '../auth/store'
+import { BrandLogo } from '../components/BrandLogo'
+import { GoogleSignInButton } from '../components/GoogleSignInButton'
+import { errorMessage } from '../lib/errors'
+import { useSlowLoading } from '../lib/useSlowLoading'
 
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor'
+interface RedirectState {
+  from?: { pathname?: string; search?: string }
+}
+
+function safeRedirectTarget(state: unknown): string {
+  const from = (state as RedirectState | null)?.from
+  const pathname = from?.pathname
+  if (
+    typeof pathname === 'string' &&
+    pathname.startsWith('/') &&
+    !pathname.startsWith('//') &&
+    pathname !== '/login' &&
+    pathname !== '/register'
+  ) {
+    return `${pathname}${typeof from?.search === 'string' ? from.search : ''}`
+  }
+  return '/dashboard'
 }
 
 export default function Login() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { startSession } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -17,7 +37,7 @@ export default function Login() {
 
   const enterApp = (envelope: TokenEnvelope) => {
     startSession(envelope)
-    navigate('/dashboard', { replace: true })
+    navigate(safeRedirectTarget(location.state), { replace: true })
   }
 
   const loginMutation = useMutation({
@@ -42,11 +62,18 @@ export default function Login() {
     loginMutation.mutate()
   }
 
+  const slowLoading = useSlowLoading(loginMutation.isPending || demoMutation.isPending)
+
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-2xl font-bold text-slate-900">Iniciar sesión</h1>
-        <p className="mt-1 text-sm text-slate-600">Inicia sesión en tu cuenta de SpendWise.</p>
+    <main className="flex min-h-screen items-center justify-center bg-[#FAF8FF] px-4 py-8">
+      <div className="w-full max-w-md rounded-2xl border border-[#C7C4D7]/40 bg-white p-8 shadow-sm">
+        <div className="mb-6">
+          <BrandLogo theme="light" />
+        </div>
+        <h1 className="font-display text-2xl font-semibold tracking-[-0.01em] text-[#171B26]">
+          Iniciar sesión
+        </h1>
+        <p className="mt-1 text-sm text-[#464554]">Iniciá sesión en tu cuenta de SpendWise.</p>
 
         {error !== null && (
           <p
@@ -57,9 +84,18 @@ export default function Login() {
           </p>
         )}
 
+        {slowLoading && (
+          <p
+            role="status"
+            className="mt-4 rounded-lg border border-[#E1E0FF] bg-[#F2F3FF] px-3 py-2 text-sm text-[#2F2EBE]"
+          >
+            Iniciando el servidor, esto puede demorar unos segundos la primera vez…
+          </p>
+        )}
+
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label htmlFor="email" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="email" className="block text-sm font-medium text-[#171B26]">
               Email
             </label>
             <input
@@ -69,12 +105,12 @@ export default function Login() {
               autoComplete="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 md:py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-[#C7C4D7]/50 bg-white px-3 py-3 text-[14px] text-[#171B26] placeholder:text-[#767586] focus:border-[#6366F1] focus:outline-none focus:ring-[3px] focus:ring-[#6366F1]/15 md:py-2"
             />
           </div>
 
           <div>
-            <label htmlFor="password" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="password" className="block text-sm font-medium text-[#171B26]">
               Contraseña
             </label>
             <input
@@ -84,14 +120,14 @@ export default function Login() {
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 md:py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-[#C7C4D7]/50 bg-white px-3 py-3 text-[14px] text-[#171B26] placeholder:text-[#767586] focus:border-[#6366F1] focus:outline-none focus:ring-[3px] focus:ring-[#6366F1]/15 md:py-2"
             />
           </div>
 
           <button
             type="submit"
-            disabled={loginMutation.isPending}
-            className="w-full rounded-lg bg-[#6063EE] px-4 py-2.5 font-semibold text-white hover:bg-[#4A4DD4] disabled:opacity-60"
+            disabled={loginMutation.isPending || demoMutation.isPending}
+            className="w-full rounded-lg bg-[#4648D4] px-4 py-2.5 text-[14px] font-semibold text-white shadow-sm transition-colors hover:bg-[#6063EE] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loginMutation.isPending ? 'Ingresando…' : 'Ingresar'}
           </button>
@@ -103,21 +139,27 @@ export default function Login() {
             setError(null)
             demoMutation.mutate()
           }}
-          disabled={demoMutation.isPending}
-          className="mt-3 w-full rounded-lg border border-[#767586]/30 bg-[#2C303B]/60 px-4 py-2.5 font-semibold text-[#EEF0FF] hover:bg-[#2C303B] disabled:opacity-60"
+          disabled={loginMutation.isPending || demoMutation.isPending}
+          className="mt-3 w-full rounded-lg border border-[#C7C4D7]/60 bg-[#F2F3FF] px-4 py-2.5 text-[14px] font-semibold text-[#4648D4] transition-colors hover:bg-[#E1E0FF] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {demoMutation.isPending ? 'Entrando…' : 'Probar Demo'}
         </button>
 
-        <p className="mt-6 text-center text-sm text-slate-600">
-          ¿No tienes cuenta?{' '}
-          <Link to="/register" className="font-semibold text-[#6063EE] hover:underline">
+        <GoogleSignInButton
+          mode="signin"
+          onSuccess={enterApp}
+          onError={(message) => setError(message)}
+        />
+
+        <p className="mt-6 text-center text-sm text-[#464554]">
+          ¿No tenés cuenta?{' '}
+          <Link to="/register" className="font-semibold text-[#4648D4] hover:underline">
             Crear cuenta gratis
           </Link>
         </p>
 
         <p className="mt-4 text-center text-sm">
-          <Link to="/" className="text-slate-500 hover:underline">
+          <Link to="/" className="text-[#464554] hover:underline">
             Volver al inicio
           </Link>
         </p>

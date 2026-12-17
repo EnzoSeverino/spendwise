@@ -1,24 +1,31 @@
-import { useQueryClient } from '@tanstack/react-query'
 import {
+  Eye,
+  EyeOff,
   LayoutDashboard,
   LogOut,
   Menu,
   PieChart,
   ReceiptText,
+  Repeat,
   Tags,
+  Target,
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/store'
+import { usePrivacy } from '../lib/privacy'
 import { BrandLogo } from './BrandLogo'
+import { PrivacyProvider } from './PrivacyProvider'
 
 const NAV_ITEMS: Array<{ to: string; label: string; icon: LucideIcon }> = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/transactions', label: 'Transacciones', icon: ReceiptText },
   { to: '/accounts', label: 'Cuentas', icon: Wallet },
   { to: '/budgets', label: 'Presupuestos', icon: PieChart },
+  { to: '/goals', label: 'Metas', icon: Target },
+  { to: '/recurring', label: 'Recurrentes', icon: Repeat },
   { to: '/categories', label: 'Categorías', icon: Tags },
 ]
 
@@ -38,17 +45,52 @@ function initials(fullName: string): string {
     .join('')
 }
 
-export default function AppLayout() {
+function AppShell() {
   const { user, endSession } = useAuth()
-  const queryClient = useQueryClient()
+  const { hidden, toggle: togglePrivacy } = usePrivacy()
   const navigate = useNavigate()
   const [drawerOpen, setDrawerOpen] = useState(false)
 
+  useEffect(() => {
+    if (!drawerOpen) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDrawerOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = previousOverflow
+    }
+  }, [drawerOpen])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      if (event.key.toLowerCase() !== 'n') return
+      const target = event.target as HTMLElement | null
+      if (target !== null) {
+        const tag = target.tagName
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
+          return
+        }
+      }
+      if (document.querySelector('[role="dialog"]') !== null) return
+      event.preventDefault()
+      navigate('/transactions?new=1')
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [navigate])
+
   const handleLogout = () => {
     endSession()
-    queryClient.clear()
     navigate('/login', { replace: true })
   }
+
+  const PrivacyIcon = hidden ? EyeOff : Eye
+  const privacyLabel = hidden ? 'Mostrar montos' : 'Ocultar montos'
 
   const sidebar = (
     <div className="flex h-full w-full flex-col justify-between bg-white">
@@ -56,7 +98,7 @@ export default function AppLayout() {
         <div className="flex h-20 items-center px-6">
           <BrandLogo theme="light" />
         </div>
-        <nav className="mt-2 space-y-1 px-3">
+        <nav aria-label="Navegación principal" className="mt-2 space-y-1 px-3">
           {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
@@ -72,22 +114,47 @@ export default function AppLayout() {
       </div>
 
       <div className="border-t border-[#C7C4D7]/40 p-4">
-        <div className="flex items-center gap-2.5 rounded-xl p-2 hover:bg-[#F2F3FF]">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E1E0FF] text-sm font-semibold text-[#4648D4]">
-            {user ? initials(user.full_name) : ''}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-[#171B26]">{user?.full_name}</p>
-            <p className="truncate text-[13px] text-[#464554]">{user?.email}</p>
-          </div>
+        <button
+          type="button"
+          onClick={togglePrivacy}
+          aria-pressed={hidden}
+          className="mb-2 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-[#464554] transition-colors hover:bg-[#F2F3FF] hover:text-[#171B26]"
+        >
+          <PrivacyIcon size={16} aria-hidden="true" />
+          <span>{privacyLabel}</span>
+        </button>
+
+        <div className="flex items-center gap-1.5 rounded-xl p-1">
+          <Link
+            to="/profile"
+            onClick={() => setDrawerOpen(false)}
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1.5 transition-colors hover:bg-[#F2F3FF]"
+            title="Mi perfil"
+          >
+            {user?.avatar_url ? (
+              <img
+                src={user.avatar_url}
+                alt=""
+                className="h-9 w-9 shrink-0 rounded-full border border-[#C7C4D7]/50 object-cover"
+              />
+            ) : (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E1E0FF] text-sm font-semibold text-[#4648D4]">
+                {user ? initials(user.full_name) : ''}
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-[#171B26]">{user?.full_name}</p>
+              <p className="truncate text-[13px] text-[#464554]">{user?.email}</p>
+            </div>
+          </Link>
           <button
             type="button"
             onClick={handleLogout}
-            className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
             title="Cerrar sesión"
             aria-label="Cerrar sesión"
           >
-            <LogOut size={18} />
+            <LogOut size={18} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -109,23 +176,52 @@ export default function AppLayout() {
           className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#F2F3FF]"
           aria-label="Abrir menú"
         >
-          <Menu size={22} />
+          <Menu size={22} aria-hidden="true" />
         </button>
         <BrandLogo size="sm" theme="light" />
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E1E0FF] text-sm font-semibold text-[#4648D4]">
-          {user ? initials(user.full_name) : ''}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={togglePrivacy}
+            aria-pressed={hidden}
+            aria-label={privacyLabel}
+            title={privacyLabel}
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#464554] hover:bg-[#F2F3FF]"
+          >
+            <PrivacyIcon size={18} aria-hidden="true" />
+          </button>
+          <Link
+            to="/profile"
+            aria-label="Mi perfil"
+            title="Mi perfil"
+            className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[#E1E0FF] text-sm font-semibold text-[#4648D4]"
+          >
+            {user?.avatar_url ? (
+              <img src={user.avatar_url} alt="" className="h-9 w-9 rounded-full object-cover" />
+            ) : user ? (
+              initials(user.full_name)
+            ) : (
+              ''
+            )}
+          </Link>
+        </div>
       </header>
 
       {drawerOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <button
             type="button"
+            tabIndex={-1}
             aria-label="Cerrar menú"
             onClick={() => setDrawerOpen(false)}
             className="sw-backdrop-in absolute inset-0 cursor-default bg-[#171B26]/40"
           />
-          <aside className="sw-drawer-in absolute inset-y-0 left-0 w-60 border-r border-[#C7C4D7]/40 shadow-lg">
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menú de navegación"
+            className="sw-drawer-in absolute inset-y-0 left-0 w-60 border-r border-[#C7C4D7]/40 shadow-lg"
+          >
             {sidebar}
           </aside>
         </div>
@@ -145,5 +241,13 @@ export default function AppLayout() {
         </main>
       </div>
     </div>
+  )
+}
+
+export default function AppLayout() {
+  return (
+    <PrivacyProvider>
+      <AppShell />
+    </PrivacyProvider>
   )
 }

@@ -28,6 +28,11 @@ class CategoryIn(BaseModel):
     color: str
     icon_key: str
 
+    @field_validator("name", mode="before")
+    @classmethod
+    def _strip_name(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
     @field_validator("icon_key")
     @classmethod
     def icon_key_allowed(cls, value: str) -> str:
@@ -51,6 +56,11 @@ class CategoryUpdateIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     color: str
     icon_key: str
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _strip_name(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
     @field_validator("icon_key")
     @classmethod

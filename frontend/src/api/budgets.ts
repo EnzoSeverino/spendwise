@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { CurrencyCode } from '../lib/format'
 import { apiFetch } from './client'
 
 export type BudgetStatus = 'ok' | 'warning' | 'exceeded'
@@ -36,6 +37,17 @@ export interface BudgetInput {
   category_id: string
   month: string
   limit_amount: string
+  currency?: CurrencyCode
+}
+
+export interface BudgetCopyResult {
+  created: Budget[]
+  skipped: number
+}
+
+interface BudgetCopyPayload {
+  created: BudgetPayload[]
+  skipped: number
 }
 
 function toBudget(payload: BudgetPayload): Budget {
@@ -52,8 +64,8 @@ export const BUDGETS_KEY = ['budgets'] as const
 export function useBudgets(month: string) {
   return useQuery({
     queryKey: ['budgets', month],
-    queryFn: async () =>
-      (await apiFetch<BudgetPayload[]>(`/budgets?month=${month}`)).map(toBudget),
+    queryFn: async ({ signal }) =>
+      (await apiFetch<BudgetPayload[]>(`/budgets?month=${month}`, { signal })).map(toBudget),
   })
 }
 
@@ -68,7 +80,10 @@ export function useCreateBudget() {
         }),
       ),
     // The prefix key covers every month (the accounts-key granularity).
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: BUDGETS_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: BUDGETS_KEY })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    },
   })
 }
 
@@ -82,7 +97,10 @@ export function useUpdateBudget() {
           body: JSON.stringify(input),
         }),
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: BUDGETS_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: BUDGETS_KEY })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    },
   })
 }
 
@@ -90,6 +108,29 @@ export function useDeleteBudget() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => apiFetch<void>(`/budgets/${id}`, { method: 'DELETE' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: BUDGETS_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: BUDGETS_KEY })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    },
+  })
+}
+
+export function useCopyPreviousBudgets() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (month: string): Promise<BudgetCopyResult> => {
+      const payload = await apiFetch<BudgetCopyPayload>('/budgets/copy-previous', {
+        method: 'POST',
+        body: JSON.stringify({ month }),
+      })
+      return {
+        created: payload.created.map(toBudget),
+        skipped: payload.skipped,
+      }
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: BUDGETS_KEY })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    },
   })
 }

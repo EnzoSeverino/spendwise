@@ -7,24 +7,35 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 from app.schemas.category import CategoryType
 
-TransactionType = Literal["income", "expense"]
+TransactionType = Literal["income", "expense", "transfer"]
 
 
 class TransactionIn(BaseModel):
-    """Creation payload: type, strictly positive ARS amount, date, and validated refs."""
+    """Creation payload: type, positive ARS amount, date, and validated refs."""
 
     type: TransactionType
     amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
     transaction_date: date
     account_id: UUID
-    category_id: UUID
+    category_id: UUID | None = None
+    destination_account_id: UUID | None = None
     description: str | None = Field(default=None, max_length=140)
+    installments: int = Field(default=1, ge=1, le=60)
+    amount_is_total: bool = False
 
 
-class TransactionUpdateIn(TransactionIn):
-    """Full update payload: same fields and validation as creation (design D4)."""
+class TransactionUpdateIn(BaseModel):
+    """Full update payload: single-row fields without installment generation (design D4)."""
 
     model_config = ConfigDict(extra="forbid")
+
+    type: TransactionType
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    transaction_date: date
+    account_id: UUID
+    category_id: UUID | None = None
+    destination_account_id: UUID | None = None
+    description: str | None = Field(default=None, max_length=140)
 
 
 class AccountRef(BaseModel):
@@ -55,7 +66,12 @@ class TransactionOut(BaseModel):
     transaction_date: date
     description: str | None
     account: AccountRef
-    category: CategoryRef
+    destination_account: AccountRef | None = None
+    category: CategoryRef | None = None
+    installment_group_id: UUID | None = None
+    installment_number: int | None = None
+    installment_total: int | None = None
+    recurring_rule_id: UUID | None = None
 
     @field_serializer("amount")
     def serialize_amount(self, value: Decimal) -> str:

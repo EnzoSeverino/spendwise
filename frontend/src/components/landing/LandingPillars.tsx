@@ -11,12 +11,12 @@ export function LandingPillars() {
             Todo lo que necesitás para ordenar tu plata
           </h2>
           <p className="mt-4 text-[18px] leading-[28px] text-[#464554]">
-            SpendWise reúne movimientos, cuentas, categorías y presupuestos en una sola vista
-            clara.
+            SpendWise reúne movimientos, cuotas, suscripciones, metas y presupuestos en pesos y
+            dólares en una sola vista clara.
           </p>
         </ScrollReveal>
 
-        <ScrollReveal delayMs={80} className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <ScrollReveal delayMs={80} className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {LANDING_PILLARS.map(({ icon: Icon, title, description }) => (
             <article
               key={title}

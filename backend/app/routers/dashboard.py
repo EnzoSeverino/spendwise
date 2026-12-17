@@ -11,44 +11,57 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_session
 from app.core.security import get_current_user
 from app.models.user import User
+from app.schemas.account import CurrencyCode
 from app.schemas.dashboard import (
     DashboardCategoryDistributionOut,
     DashboardEvolutionOut,
+    DashboardInsightsOut,
     DashboardKpisOut,
 )
 from app.services import dashboard as dashboard_service
+from app.services.dashboard import MONTH_PATTERN
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
-
-# Same month grammar as the transactions list filter (design D1).
-MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
 
 
 @router.get("/kpis", response_model=DashboardKpisOut)
 async def dashboard_kpis(
     month: str = Query(pattern=MONTH_PATTERN),
+    currency: CurrencyCode = Query(default="ARS"),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> DashboardKpisOut:
-    return await dashboard_service.kpis(session, user.id, month)
+    return await dashboard_service.kpis(session, user.id, month, currency)
 
 
 @router.get("/evolution", response_model=DashboardEvolutionOut)
 async def dashboard_evolution(
     month: str = Query(pattern=MONTH_PATTERN),
+    currency: CurrencyCode = Query(default="ARS"),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> DashboardEvolutionOut:
-    return await dashboard_service.evolution(session, user.id, month)
+    return await dashboard_service.evolution(session, user.id, month, currency)
 
 
 @router.get("/expenses-by-category", response_model=DashboardCategoryDistributionOut)
 async def dashboard_expenses_by_category(
     month: str = Query(pattern=MONTH_PATTERN),
+    currency: CurrencyCode = Query(default="ARS"),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> DashboardCategoryDistributionOut:
-    return await dashboard_service.expenses_by_category(session, user.id, month)
+    return await dashboard_service.expenses_by_category(session, user.id, month, currency)
+
+
+@router.get("/insights", response_model=DashboardInsightsOut)
+async def dashboard_insights(
+    month: str = Query(pattern=MONTH_PATTERN),
+    currency: CurrencyCode = Query(default="ARS"),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> DashboardInsightsOut:
+    return await dashboard_service.insights(session, user.id, month, currency)
 
 
 __all__: list[str] = ["MONTH_PATTERN", "router"]

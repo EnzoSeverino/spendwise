@@ -22,7 +22,7 @@ from app.core.security import get_current_user
 from app.models.budget import Budget
 from app.models.category import Category
 from app.models.user import User
-from app.schemas.budgets import MONTH_PATTERN, BudgetInput, BudgetOut
+from app.schemas.budgets import MONTH_PATTERN, BudgetCopyIn, BudgetCopyOut, BudgetInput, BudgetOut
 from app.services import budgets as budgets_service
 
 router = APIRouter(prefix="/api/budgets", tags=["budgets"])
@@ -107,6 +107,7 @@ async def create_budget(
         year=year,
         month=month_number,
         limit_amount=payload.limit_amount,
+        currency=payload.currency,
     )
     session.add(budget)
     try:
@@ -117,6 +118,18 @@ async def create_budget(
         raise budget_already_exists() from None
     await session.refresh(budget)
     return await budgets_service.budget_out(session, user.id, budget, category)
+
+
+@router.post("/copy-previous", response_model=BudgetCopyOut, status_code=status.HTTP_201_CREATED)
+async def copy_previous_budgets(
+    payload: BudgetCopyIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> BudgetCopyOut:
+    created, skipped = await budgets_service.copy_previous_budgets(
+        session, user.id, payload.month
+    )
+    return BudgetCopyOut(created=created, skipped=skipped)
 
 
 @router.put("/{budget_id}", response_model=BudgetOut)

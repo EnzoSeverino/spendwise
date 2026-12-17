@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { CurrencyCode } from '../lib/format'
 import { ACCOUNTS_KEY } from './accounts'
 import { BUDGETS_KEY } from './budgets'
-import { apiFetch } from './client'
+import { apiFetch, apiFetchBlob } from './client'
 import type { CategoryType } from './categories'
 
-export type TransactionType = 'income' | 'expense'
+export type TransactionType = 'income' | 'expense' | 'transfer'
 
 /** JSON shape of the API: amounts are two-decimal strings (design D2). */
 interface TransactionPayload {
@@ -15,7 +16,12 @@ interface TransactionPayload {
   transaction_date: string
   description: string | null
   account: { id: string; name: string; icon_key: string }
-  category: { id: string; name: string; type: CategoryType; color: string; icon_key: string }
+  destination_account: { id: string; name: string; icon_key: string } | null
+  category: { id: string; name: string; type: CategoryType; color: string; icon_key: string } | null
+  installment_group_id: string | null
+  installment_number: number | null
+  installment_total: number | null
+  recurring_rule_id: string | null
 }
 
 /**
@@ -31,7 +37,12 @@ export interface Transaction {
   transaction_date: string
   description: string | null
   account: { id: string; name: string; icon_key: string }
-  category: { id: string; name: string; type: CategoryType; color: string; icon_key: string }
+  destination_account: { id: string; name: string; icon_key: string } | null
+  category: { id: string; name: string; type: CategoryType; color: string; icon_key: string } | null
+  installment_group_id: string | null
+  installment_number: number | null
+  installment_total: number | null
+  recurring_rule_id: string | null
 }
 
 /** Payload-shaped creation/update body: the API wants strings (design D10). */
@@ -40,8 +51,11 @@ export interface TransactionInput {
   amount: string
   transaction_date: string
   account_id: string
-  category_id: string
+  category_id: string | null
+  destination_account_id: string | null
   description: string | null
+  installments?: number
+  amount_is_total?: boolean
 }
 
 export interface TransactionFilters {
@@ -50,6 +64,7 @@ export interface TransactionFilters {
   type: 'all' | TransactionType
   category_id: string | null
   account_id: string | null
+  currency?: CurrencyCode | null
   /** Calendar month as `YYYY-MM`. */
   month: string | null
   /** Optional page size (the dashboard's "Últimas transacciones" asks for 5). */
@@ -88,6 +103,7 @@ function toQuery(filters: TransactionFilters): Record<string, string | number> {
   if (filters.type && filters.type !== 'all') query.type = filters.type
   if (filters.category_id) query.category_id = filters.category_id
   if (filters.account_id) query.account_id = filters.account_id
+  if (filters.currency) query.currency = filters.currency
   if (filters.month) query.month = filters.month
   if (filters.page_size !== undefined) query.page_size = filters.page_size
   return query
@@ -96,16 +112,35 @@ function toQuery(filters: TransactionFilters): Record<string, string | number> {
 export function useTransactions(filters: TransactionFilters) {
   return useQuery({
     queryKey: transactionsKey(filters),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const params = new URLSearchParams(
         Object.entries(toQuery(filters)).map(([key, value]) => [key, String(value)]),
       ).toString()
       const payload = await apiFetch<TransactionPagePayload>(
         `/transactions${params === '' ? '' : `?${params}`}`,
+        { signal },
       )
       return { ...payload, items: payload.items.map(toTransaction) } satisfies TransactionPage
     },
   })
+}
+
+export async function exportTransactionsCsv(filters: TransactionFilters): Promise<void> {
+  const params = new URLSearchParams(
+    Object.entries(toQuery({ ...filters, page: 1, page_size: undefined })).map(([key, value]) => [
+      key,
+      String(value),
+    ]),
+  ).toString()
+  const blob = await apiFetchBlob(`/transactions/export${params === '' ? '' : `?${params}`}`)
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'spendwise-movimientos.csv'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
 }
 
 export function useCreateTransaction() {
@@ -153,7 +188,10 @@ export function useUpdateTransaction() {
 export function useDeleteTransaction() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) => apiFetch<void>(`/transactions/${id}`, { method: 'DELETE' }),
+    mutationFn: ({ id, scope = 'single' }: { id: string; scope?: 'single' | 'group' }) =>
+      apiFetch<void>(`/transactions/${id}${scope === 'group' ? '?scope=group' : ''}`, {
+        method: 'DELETE',
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
       queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY })

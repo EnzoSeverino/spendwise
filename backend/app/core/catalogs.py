@@ -14,6 +14,8 @@ HEX_COLOR_RE = re.compile(HEX_COLOR_PATTERN)
 
 ACCOUNT_TYPES: tuple[str, ...] = ("cash", "bank", "wallet", "card")
 
+SUPPORTED_CURRENCIES: tuple[str, ...] = ("ARS", "USD")
+
 GENERIC_ACCOUNT_ICON_KEYS: tuple[str, ...] = (
     "cash",
     "generic_bank",
@@ -38,6 +40,25 @@ ENTITY_ACCOUNT_ICON_KEYS: tuple[str, ...] = (
 )
 
 ACCOUNT_ICON_KEYS: tuple[str, ...] = GENERIC_ACCOUNT_ICON_KEYS + ENTITY_ACCOUNT_ICON_KEYS
+
+GOAL_ICON_KEYS: frozenset[str] = frozenset(
+    {
+        "piggy-bank",
+        "plane",
+        "home",
+        "car",
+        "laptop",
+        "graduation-cap",
+        "heart-pulse",
+        "shield-check",
+        "gift",
+        "sparkles",
+    }
+)
+
+RECURRING_FREQUENCIES: frozenset[str] = frozenset(
+    {"weekly", "biweekly", "monthly", "yearly"}
+)
 
 CATEGORY_TYPES: tuple[str, ...] = ("expense", "income")
 
@@ -89,12 +110,13 @@ class CategorySeed:
 
 @dataclass(frozen=True)
 class AccountSeed:
-    """One seeded account row: name, type, icon_key, and ARS initial balance."""
+    """One seeded account row: name, type, icon_key, initial balance, and currency."""
 
     name: str
     type: str
     icon_key: str
     initial_balance: Decimal
+    currency: str = "ARS"
 
 
 @dataclass(frozen=True)
@@ -122,6 +144,32 @@ class DemoBudgetSeed:
     limit: str
 
 
+@dataclass(frozen=True)
+class DemoGoalSeed:
+    """One seeded savings goal for the demo account."""
+
+    name: str
+    target_amount: str
+    current_amount: str
+    months_ahead: int | None
+    icon_key: str
+    color: str
+    notes: str | None
+
+
+@dataclass(frozen=True)
+class DemoRecurringSeed:
+    """One seeded recurring rule for the demo account."""
+
+    description: str
+    type: str
+    amount: str
+    account: str
+    category: str
+    frequency: str
+    days_ahead: int
+
+
 DEFAULT_CATEGORIES: tuple[CategorySeed, ...] = (
     CategorySeed("Alimentación", "expense", "utensils", "#4648D4"),
     CategorySeed("Transporte", "expense", "car", "#6B38D4"),
@@ -144,6 +192,7 @@ DEMO_ACCOUNTS: tuple[AccountSeed, ...] = (
     AccountSeed("Efectivo", "cash", "cash", Decimal("85000.00")),
     AccountSeed("Mercado Pago", "wallet", "mercado_pago", Decimal("412500.00")),
     AccountSeed("Banco Galicia", "bank", "galicia", Decimal("1075300.00")),
+    AccountSeed("Ahorro USD", "bank", "brubank", Decimal("1250.00"), "USD"),
 )
 
 # Design D9: deterministic multi-month history for the demo account. Dates are
@@ -165,6 +214,12 @@ DEMO_TRANSACTIONS: tuple[DemoTransactionSeed, ...] = (
     DemoTransactionSeed(0, 10, "expense", "18200.00", "Mercado Pago", "Alimentación", "Almuerzo"),
     DemoTransactionSeed(
         0, 12, "income", "245000.00", "Banco Galicia", "Freelance / Extras", "Proyecto freelance"
+    ),
+    DemoTransactionSeed(
+        0, 4, "income", "450.00", "Ahorro USD", "Freelance / Extras", "Proyecto exterior USD"
+    ),
+    DemoTransactionSeed(
+        0, 7, "expense", "20.00", "Ahorro USD", "Suscripciones", "Cloud hosting USD"
     ),
     # --- month 1 ---
     DemoTransactionSeed(
@@ -330,4 +385,64 @@ DEMO_BUDGETS: tuple[DemoBudgetSeed, ...] = (
     DemoBudgetSeed(0, "Transporte", "12000.00"),
     # 8.400.00 spend -> 120.0% exceeded
     DemoBudgetSeed(0, "Suscripciones", "7000.00"),
+)
+
+DEMO_GOALS: tuple[DemoGoalSeed, ...] = (
+    DemoGoalSeed(
+        "Fondo de emergencia",
+        "1500000.00",
+        "1020000.00",
+        4,
+        "shield-check",
+        "#006C49",
+        "Equivalente a 3 meses de gastos fijos",
+    ),
+    DemoGoalSeed(
+        "Viaje a Bariloche",
+        "850000.00",
+        "297500.00",
+        6,
+        "plane",
+        "#4648D4",
+        "Vuelos y hospedaje",
+    ),
+    DemoGoalSeed(
+        "Notebook de trabajo",
+        "950000.00",
+        "950000.00",
+        None,
+        "laptop",
+        "#6B38D4",
+        "Meta completada",
+    ),
+)
+
+DEMO_RECURRING_RULES: tuple[DemoRecurringSeed, ...] = (
+    DemoRecurringSeed(
+        "Netflix",
+        "expense",
+        "8400.00",
+        "Mercado Pago",
+        "Suscripciones",
+        "monthly",
+        5,
+    ),
+    DemoRecurringSeed(
+        "Spotify",
+        "expense",
+        "4800.00",
+        "Mercado Pago",
+        "Suscripciones",
+        "monthly",
+        12,
+    ),
+    DemoRecurringSeed(
+        "Alquiler",
+        "expense",
+        "380000.00",
+        "Banco Galicia",
+        "Vivienda y Servicios",
+        "monthly",
+        18,
+    ),
 )

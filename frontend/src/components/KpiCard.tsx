@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
-import { formatARS, formatVariation } from '../lib/format'
+import { currencyPrefix, formatARS, formatVariation, type CurrencyCode } from '../lib/format'
+import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 
 export type KpiFooter =
   | { kind: 'accounts'; count: number }
@@ -17,6 +18,7 @@ export interface KpiCardProps {
   /** 32×32 tinted icon box classes (§5.2). */
   iconClassName: string
   amount: number
+  currency?: CurrencyCode
   footer: KpiFooter
 }
 
@@ -30,21 +32,32 @@ function VariationPill({ variation, favorableDirection }: Extract<KpiFooter, { k
     return <p className={`${PILL_BASE} ${PILL_NEUTRAL}`}>Sin datos mes ant.</p>
   }
   if (variation === 0) {
-    return <p className={`${PILL_BASE} ${PILL_NEUTRAL}`}>{formatVariation(variation)}%</p>
+    return (
+      <p className={`${PILL_BASE} ${PILL_NEUTRAL}`}>{formatVariation(variation)}% vs mes anterior</p>
+    )
   }
   const favorable =
     (favorableDirection === 'up' && variation > 0) ||
     (favorableDirection === 'down' && variation < 0)
   return (
     <p className={`${PILL_BASE} ${favorable ? PILL_FAVORABLE : PILL_UNFAVORABLE}`}>
-      {formatVariation(variation)}%
+      {formatVariation(variation)}% vs mes anterior
     </p>
   )
 }
 
 /** Monthly metric card (DESIGN.md §5.2): one component, four configured instances. */
-export function KpiCard({ label, icon: Icon, iconClassName, amount, footer }: KpiCardProps) {
+export function KpiCard({
+  label,
+  icon: Icon,
+  iconClassName,
+  amount,
+  currency = 'ARS',
+  footer,
+}: KpiCardProps) {
+  const { hidden } = usePrivacy()
   const negative = amount < 0
+  const prefix = currencyPrefix(currency)
   return (
     <article className="rounded-xl border border-[#C7C4D7]/50 bg-white p-5 shadow-sm transition-colors hover:border-[#C7C4D7]">
       <div className="mb-3 flex items-center justify-between">
@@ -55,10 +68,12 @@ export function KpiCard({ label, icon: Icon, iconClassName, amount, footer }: Kp
       </div>
       <p
         className={`whitespace-nowrap font-display text-2xl font-bold tabular-nums ${
-          negative ? 'text-[#BA1A1A]' : 'text-[#171B26]'
+          !hidden && negative ? 'text-[#BA1A1A]' : 'text-[#171B26]'
         }`}
       >
-        {negative ? '-' : ''} $ {formatARS(Math.abs(amount))}
+        {hidden
+          ? `${prefix} ${MASKED_AMOUNT}`
+          : `${negative ? '-' : ''} ${prefix} ${formatARS(Math.abs(amount))}`}
       </p>
       {footer.kind === 'accounts' ? (
         <p className="mt-2 text-[13px] text-[#464554]">

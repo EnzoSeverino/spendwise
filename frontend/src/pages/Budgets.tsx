@@ -1,30 +1,22 @@
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Copy, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import {
   useBudgets,
+  useCopyPreviousBudgets,
   useCreateBudget,
   useDeleteBudget,
   useUpdateBudget,
   type Budget,
   type BudgetInput,
 } from '../api/budgets'
-import { ApiError } from '../api/client'
 import { useAuth } from '../auth/store'
 import { BudgetFormModal } from '../components/BudgetFormModal'
 import { BudgetProgressBar } from '../components/BudgetProgressBar'
 import { DemoNotice } from '../components/DemoNotice'
 import { Modal } from '../components/Modal'
 import { MonthSelector } from '../components/MonthSelector'
-import { monthLabel } from '../lib/months'
-
-function currentMonth(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor'
-}
+import { errorMessage } from '../lib/errors'
+import { currentMonth, monthLabel } from '../lib/months'
 
 export default function Budgets() {
   const { user } = useAuth()
@@ -34,10 +26,40 @@ export default function Budgets() {
   const createBudget = useCreateBudget()
   const updateBudget = useUpdateBudget()
   const deleteBudget = useDeleteBudget()
+  const copyPrevious = useCopyPreviousBudgets()
 
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<Budget | null>(null)
   const [deleting, setDeleting] = useState<Budget | null>(null)
+  const [copyNotice, setCopyNotice] = useState<string | null>(null)
+
+  const handleMonthChange = (nextMonth: string) => {
+    setMonth(nextMonth)
+    setCopyNotice(null)
+    copyPrevious.reset()
+  }
+
+  const handleCopyPrevious = () => {
+    if (isDemo) return
+    setCopyNotice(null)
+    copyPrevious.mutate(month, {
+      onSuccess: ({ created, skipped }) => {
+        if (created.length > 0) {
+          const suffix =
+            skipped > 0
+              ? ` (${skipped} omitido${skipped === 1 ? '' : 's'} por ya existir o estar archivados)`
+              : ''
+          setCopyNotice(
+            `Se copiaron ${created.length} presupuesto${created.length === 1 ? '' : 's'} del mes anterior${suffix}.`,
+          )
+        } else if (skipped > 0) {
+          setCopyNotice('Todos los presupuestos activos del mes anterior ya existen en este mes.')
+        } else {
+          setCopyNotice('No había presupuestos en el mes anterior para copiar.')
+        }
+      },
+    })
+  }
 
   const closeForm = () => {
     setCreating(false)
@@ -53,6 +75,11 @@ export default function Budgets() {
   const handleUpdate = (input: BudgetInput) => {
     if (editing === null) return
     updateBudget.mutate({ id: editing.id, input }, { onSuccess: closeForm })
+  }
+
+  const closeDelete = () => {
+    setDeleting(null)
+    deleteBudget.reset()
   }
 
   const handleDelete = () => {
@@ -87,7 +114,17 @@ export default function Budgets() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <MonthSelector month={month} onChange={setMonth} />
+          <MonthSelector month={month} onChange={handleMonthChange} />
+          <button
+            type="button"
+            onClick={handleCopyPrevious}
+            disabled={copyPrevious.isPending || isDemo}
+            title={isDemo ? 'No disponible en modo demo' : undefined}
+            className="inline-flex items-center gap-2 rounded-lg border border-[#C7C4D7]/70 bg-white px-4 py-3 text-[14px] md:py-2.5 font-semibold text-[#464554] shadow-sm transition-colors hover:bg-[#F2F3FF] hover:text-[#171B26] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Copy size={16} aria-hidden="true" />
+            {copyPrevious.isPending ? 'Copiando…' : 'Copiar mes anterior'}
+          </button>
           {/* Demo visitors keep the controls: the form disables its save and
               never fires a mutation (D11). */}
           <button
@@ -95,22 +132,69 @@ export default function Budgets() {
             onClick={openCreate}
             className="inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-3 text-[14px] md:py-2.5 font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95"
           >
-            <Plus size={18} />
+            <Plus size={18} aria-hidden="true" />
             Nuevo presupuesto
           </button>
         </div>
       </div>
 
-      {budgets.isLoading && (
-        <p className="mt-6 text-sm text-[#464554]">Cargando presupuestos…</p>
+      {copyNotice !== null && (
+        <div
+          role="status"
+          className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-[#6FFBBE]/60 bg-[#6FFBBE]/40 px-3 py-2 text-sm text-[#006C49]"
+        >
+          <p>{copyNotice}</p>
+          <button
+            type="button"
+            onClick={() => setCopyNotice(null)}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg p-1 md:h-auto md:w-auto text-[#006C49] hover:bg-[#6FFBBE]/40"
+            aria-label="Cerrar aviso"
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
       )}
-      {budgets.isError && (
+
+      {copyPrevious.isError && (
         <p
           role="alert"
-          className="mt-6 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
+          className="mt-4 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
         >
-          {errorMessage(budgets.error)}
+          {errorMessage(copyPrevious.error)}
         </p>
+      )}
+
+      {budgets.isLoading && (
+        <div
+          className="mt-6 space-y-4 rounded-2xl border border-[#C7C4D7]/40 bg-white p-6 shadow-sm animate-pulse"
+          aria-busy="true"
+          aria-label="Cargando presupuestos"
+        >
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="space-y-2">
+              <div className="flex justify-between">
+                <div className="h-4 w-36 rounded bg-[#EBEDFC]" />
+                <div className="h-4 w-28 rounded bg-[#EBEDFC]" />
+              </div>
+              <div className="h-2 w-full rounded-full bg-[#EBEDFC]" />
+            </div>
+          ))}
+        </div>
+      )}
+      {budgets.isError && (
+        <div
+          role="alert"
+          className="mt-6 flex items-center justify-between gap-3 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
+        >
+          <span>{errorMessage(budgets.error)}</span>
+          <button
+            type="button"
+            onClick={() => budgets.refetch()}
+            className="shrink-0 font-semibold underline hover:no-underline"
+          >
+            Reintentar
+          </button>
+        </div>
       )}
 
       {budgets.data !== undefined && rows.length === 0 && (
@@ -121,14 +205,26 @@ export default function Budgets() {
           <p className="mt-2 text-[15px] text-[#464554]">
             Creá tu primer presupuesto para este mes y controlá cuánto gastás por categoría.
           </p>
-          <button
-            type="button"
-            onClick={openCreate}
-            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-3 text-[14px] md:py-2.5 font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95"
-          >
-            <Plus size={18} />
-            Crear mi primer presupuesto
-          </button>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={handleCopyPrevious}
+              disabled={copyPrevious.isPending || isDemo}
+              title={isDemo ? 'No disponible en modo demo' : undefined}
+              className="inline-flex items-center gap-2 rounded-lg border border-[#C7C4D7]/70 bg-white px-4 py-3 text-[14px] md:py-2.5 font-semibold text-[#464554] shadow-sm transition-colors hover:bg-[#F2F3FF] hover:text-[#171B26] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Copy size={16} aria-hidden="true" />
+              {copyPrevious.isPending ? 'Copiando…' : 'Copiar mes anterior'}
+            </button>
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-3 text-[14px] md:py-2.5 font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95"
+            >
+              <Plus size={18} aria-hidden="true" />
+              Crear mi primer presupuesto
+            </button>
+          </div>
         </div>
       )}
 
@@ -155,7 +251,10 @@ export default function Budgets() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDeleting(budget)}
+                  onClick={() => {
+                    deleteBudget.reset()
+                    setDeleting(budget)
+                  }}
                   className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
                   title="Eliminar presupuesto"
                   aria-label={`Eliminar presupuesto de ${budget.category.name}`}
@@ -181,7 +280,7 @@ export default function Budgets() {
       )}
 
       {deleting !== null && (
-        <Modal title="Eliminar presupuesto" onClose={() => setDeleting(null)}>
+        <Modal title="Eliminar presupuesto" onClose={closeDelete}>
           <p className="text-sm text-[#464554]">
             ¿Eliminar el presupuesto de <strong>{deleting.category.name}</strong> de{' '}
             {monthLabel(deleting.month)}? Esta acción no se puede deshacer.
@@ -200,7 +299,7 @@ export default function Budgets() {
           <div className="mt-4 flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setDeleting(null)}
+              onClick={closeDelete}
               className="rounded-lg border border-slate-300 px-4 py-3 md:py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancelar

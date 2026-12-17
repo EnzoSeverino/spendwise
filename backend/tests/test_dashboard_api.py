@@ -360,7 +360,9 @@ async def _evolution(client: httpx.AsyncClient, token: str, month: str) -> dict:
     return response.json()
 
 
-async def test_evolution_spans_six_months_ending_at_the_selection(client: httpx.AsyncClient) -> None:
+async def test_evolution_spans_six_months_ending_at_the_selection(
+    client: httpx.AsyncClient,
+) -> None:
     token, _ = await _register(client, "ana@example.com")
 
     body = await _evolution(client, token, "2026-12")
@@ -610,7 +612,7 @@ async def test_dashboard_endpoints_reject_a_malformed_month(client: httpx.AsyncC
         "/api/dashboard/evolution",
         "/api/dashboard/expenses-by-category",
     ):
-        for bad_month in ("2026-13", "2026-1", "diciembre"):
+        for bad_month in ("2026-13", "2026-1", "diciembre", "0000-01", "9999-12"):
             response = await client.get(path, params={"month": bad_month}, headers=_auth(token))
             assert response.status_code == 422, (path, bad_month)
             assert response.json()["code"] == "VALIDATION_ERROR"
@@ -634,3 +636,191 @@ async def test_demo_token_can_read_all_three_aggregates(client: httpx.AsyncClien
 
     body = await _kpis(client, token, month)
     assert body["active_accounts"] >= 1
+
+
+async def test_variation_negative_previous_savings_keeps_correct_sign(
+    client: httpx.AsyncClient,
+) -> None:
+    token, _ = await _register(client, "ana@example.com")
+    account_id = await _create_account(client, token)
+    income_id = await _category_id(client, token, "Sueldo")
+    expense_id = await _category_id(client, token, "Alimentación")
+
+    # October: -100.00 savings (expense 100).
+    await _insert_movement(
+        client,
+        token,
+        account_id=account_id,
+        category_id=expense_id,
+        movement_type="expense",
+        amount="100.00",
+        transaction_date="2026-10-10",
+    )
+    # November: +100.00 savings (income 100) => +200% improvement from -100.
+    await _insert_movement(
+        client,
+        token,
+        account_id=account_id,
+        category_id=income_id,
+        movement_type="income",
+        amount="100.00",
+        transaction_date="2026-11-10",
+    )
+    # December: -200.00 savings (expense 200) after +100 => -300%, and let's also
+    # verify negative -> more negative in a dedicated check via January.
+    nov = await _kpis(client, token, "2026-11")
+    assert nov["savings"] == "100.00"
+    assert nov["savings_variation"] == 200.0
+
+    # December: -200.00 savings (expense 200); January: -300.00 savings => -50%
+    await _insert_movement(
+        client,
+        token,
+        account_id=account_id,
+        category_id=expense_id,
+        movement_type="expense",
+        amount="200.00",
+        transaction_date="2026-12-10",
+    )
+    await _insert_movement(
+        client,
+        token,
+        account_id=account_id,
+        category_id=expense_id,
+        movement_type="expense",
+        amount="300.00",
+        transaction_date="2027-01-10",
+    )
+    jan = await _kpis(client, token, "2027-01")
+    assert jan["savings"] == "-300.00"
+    assert jan["savings_variation"] == -50.0
+
+
+async def test_transfers_do_not_distort_kpis_evolution_or_distribution(
+    client: httpx.AsyncClient,
+) -> None:
+    token, _ = await _register(client, "ana@example.com")
+    origin = await _create_account(client, token, name="Galicia", initial_balance="1000.00")
+    dest = await _create_account(client, token, name="MP", initial_balance="500.00")
+    income_id = await _category_id(client, token, "Sueldo")
+    expense_id = await _category_id(client, token, "Alimentación")
+
+    await _insert_movement(
+        client,
+        token,
+        account_id=origin,
+        category_id=income_id,
+        movement_type="income",
+        amount="2000.00",
+        transaction_date="2026-12-05",
+    )
+    await _insert_movement(
+        client,
+        token,
+        account_id=origin,
+        category_id=expense_id,
+        movement_type="expense",
+        amount="400.00",
+        transaction_date="2026-12-06",
+    )
+
+    transfer = await client.post(
+        "/api/transactions",
+        headers=_auth(token),
+        json={
+            "type": "transfer",
+            "amount": "900.00",
+            "transaction_date": "2026-12-10",
+            "account_id": origin,
+            "destination_account_id": dest,
+            "description": "Pase interno",
+        },
+    )
+    assert transfer.status_code == 201
+
+    kpis = await _kpis(client, token, "2026-12")
+    assert kpis["income"] == "2000.00"
+    assert kpis["expense"] == "400.00"
+    assert kpis["savings"] == "1600.00"
+    # Total balance = 1000 + 500 + 2000 - 400 = 3100.00 (invariant under transfer).
+    assert kpis["balance_total"] == "3100.00"
+
+    evo = await _evolution(client, token, "2026-12")
+    dec = evo["series"][-1]
+    assert dec == {"month": "2026-12", "income": "2000.00", "expense": "400.00"}
+
+    dist_res = await client.get(
+        "/api/dashboard/expenses-by-category",
+        params={"month": "2026-12"},
+        headers=_auth(token),
+    )
+    assert dist_res.status_code == 200
+    assert len(dist_res.json()["items"]) == 1
+    assert dist_res.json()["items"][0]["amount"] == "400.00"
+
+
+# --- automatic SQL insights (v2) --------------------------------------------
+
+
+async def test_insights_detect_category_spike_and_savings_rate(
+    client: httpx.AsyncClient,
+) -> None:
+    token, _ = await _register(client, "ana@example.com")
+    account_id = await _create_account(client, token)
+    income_id = await _category_id(client, token, "Sueldo")
+    food_id = await _category_id(client, token, "Alimentación")
+
+    for prior_date in ("2026-09-10", "2026-10-10", "2026-11-10"):
+        await _insert_movement(
+            client,
+            token,
+            account_id=account_id,
+            category_id=food_id,
+            movement_type="expense",
+            amount="100.00",
+            transaction_date=prior_date,
+        )
+
+    await _insert_movement(
+        client,
+        token,
+        account_id=account_id,
+        category_id=food_id,
+        movement_type="expense",
+        amount="200.00",
+        transaction_date="2026-12-05",
+    )
+    await _insert_movement(
+        client,
+        token,
+        account_id=account_id,
+        category_id=income_id,
+        movement_type="income",
+        amount="500.00",
+        transaction_date="2026-12-01",
+    )
+
+    response = await client.get(
+        "/api/dashboard/insights",
+        params={"month": "2026-12"},
+        headers=_auth(token),
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["month"] == "2026-12"
+    by_kind = {item["kind"]: item for item in body["items"]}
+    assert "category_spike" in by_kind
+    assert by_kind["category_spike"]["percentage"] == 100.0
+    assert "Alimentación" in by_kind["category_spike"]["description"]
+    assert "savings_rate" in by_kind
+    assert by_kind["savings_rate"]["percentage"] == 60.0
+
+    # Demo token can also read insights.
+    demo_token = (await client.post("/api/auth/demo")).json()["access_token"]
+    today = date.today()
+    demo_res = await client.get(
+        "/api/dashboard/insights",
+        params={"month": f"{today.year:04d}-{today.month:02d}"},
+        headers=_auth(demo_token),
+    )
+    assert demo_res.status_code == 200

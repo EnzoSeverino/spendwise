@@ -8,11 +8,11 @@ import {
   type Category,
   type CategoryType,
 } from '../api/categories'
-import { ApiError } from '../api/client'
 import { useAuth } from '../auth/store'
 import { CategoryIcon, CATEGORY_ICON_KEYS } from '../components/CategoryIcon'
 import { DemoNotice } from '../components/DemoNotice'
 import { Modal } from '../components/Modal'
+import { errorMessage } from '../lib/errors'
 
 const GROUPS: Array<{ type: CategoryType; title: string }> = [
   { type: 'expense', title: 'Gastos' },
@@ -37,10 +37,6 @@ const COLOR_SWATCHES = [
   '#00885D',
   '#005236',
 ]
-
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor'
-}
 
 interface CategoryFormProps {
   title: string
@@ -97,7 +93,7 @@ function CategoryForm({
         )}
 
         <div>
-          <label htmlFor="category-name" className="block text-sm font-medium text-slate-700">
+          <label htmlFor="category-name" className="block text-sm font-medium text-[#171B26]">
             Nombre
           </label>
           <input
@@ -106,12 +102,12 @@ function CategoryForm({
             required
             value={name}
             onChange={(event) => setName(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 md:py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
+            className="mt-1 w-full rounded-lg border border-[#C7C4D7]/50 bg-white px-3 py-3 text-[14px] text-[#171B26] focus:border-[#6366F1] focus:outline-none focus:ring-[3px] focus:ring-[#6366F1]/15 md:py-2"
           />
         </div>
 
         <div>
-          <label htmlFor="category-type" className="block text-sm font-medium text-slate-700">
+          <label htmlFor="category-type" className="block text-sm font-medium text-[#171B26]">
             Tipo
           </label>
           <select
@@ -119,7 +115,7 @@ function CategoryForm({
             value={type}
             disabled={typeFixed}
             onChange={(event) => setType(event.target.value as CategoryType)}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 md:py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
+            className="mt-1 w-full rounded-lg border border-[#C7C4D7]/50 bg-white py-3 pl-3 pr-9 text-[14px] text-[#171B26] focus:border-[#6366F1] focus:outline-none focus:ring-[3px] focus:ring-[#6366F1]/15 disabled:bg-slate-50 disabled:text-slate-500 md:py-2"
           >
             <option value="expense">{TYPE_LABELS.expense}</option>
             <option value="income">{TYPE_LABELS.income}</option>
@@ -132,7 +128,7 @@ function CategoryForm({
         </div>
 
         <fieldset>
-          <legend className="block text-sm font-medium text-slate-700">Color</legend>
+          <legend className="block text-sm font-medium text-[#171B26]">Color</legend>
           <div className="mt-2 flex flex-wrap gap-2">
             {COLOR_SWATCHES.map((swatch) => (
               <button
@@ -151,8 +147,8 @@ function CategoryForm({
         </fieldset>
 
         <fieldset>
-          <legend className="block text-sm font-medium text-slate-700">Ícono</legend>
-          <div className="mt-2 grid grid-cols-6 gap-2">
+          <legend className="block text-sm font-medium text-[#171B26]">Ícono</legend>
+          <div className="mt-2 grid grid-cols-5 gap-2 sm:grid-cols-6">
             {CATEGORY_ICON_KEYS.map((key) => (
               <button
                 key={key}
@@ -183,7 +179,7 @@ function CategoryForm({
           <button
             type="submit"
             disabled={isPending || isDemo}
-            className="rounded-lg bg-[#6063EE] px-4 py-3 md:py-2 text-sm font-semibold text-white hover:bg-[#4A4DD4] disabled:opacity-60"
+            className="rounded-lg bg-[#4648D4] px-4 py-3 md:py-2 text-sm font-semibold text-white hover:bg-[#6063EE] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isPending ? 'Guardando…' : submitLabel}
           </button>
@@ -196,7 +192,7 @@ function CategoryForm({
 export default function Categories() {
   const { user } = useAuth()
   const isDemo = user?.is_demo === true
-  const { data: categories, isLoading, isError, error } = useCategories()
+  const { data: categories, isLoading, isError, error, refetch } = useCategories()
   const createCategory = useCreateCategory()
   const updateCategory = useUpdateCategory()
   const deleteCategory = useDeleteCategory()
@@ -239,6 +235,11 @@ export default function Categories() {
     )
   }
 
+  const closeDelete = () => {
+    setDeleting(null)
+    deleteCategory.reset()
+  }
+
   const handleDelete = () => {
     if (deleting === null) return
     // D11: demo confirmations never fire a mutation.
@@ -255,9 +256,11 @@ export default function Categories() {
 
   return (
     <section>
-      <h1 className="text-xl font-bold text-[#171B26]">Categorías</h1>
-      <p className="mt-1 text-sm text-[#464554]">
-        La forma en que clasificas cada movimiento, agrupada en gastos e ingresos.
+      <h1 className="font-display text-[28px] font-semibold tracking-[-0.015em] text-[#171B26] md:text-[36px] md:tracking-[-0.02em]">
+        Categorías
+      </h1>
+      <p className="mt-1 text-[15px] text-[#464554]">
+        La forma en que clasificás cada movimiento, agrupada en gastos e ingresos.
       </p>
 
       {archiveNotice !== null && (
@@ -280,14 +283,33 @@ export default function Categories() {
         </div>
       )}
 
-      {isLoading && <p className="mt-6 text-sm text-[#464554]">Cargando categorías…</p>}
+      {isLoading && (
+        <div className="mt-6 space-y-4 animate-pulse" aria-busy="true" aria-label="Cargando categorías">
+          {[0, 1, 2, 3].map((row) => (
+            <div key={row} className="flex items-center gap-3 rounded-xl border border-[#C7C4D7]/40 bg-white px-4 py-3 shadow-sm">
+              <div className="h-9 w-9 rounded-full bg-[#EBEDFC]" />
+              <div className="space-y-1.5">
+                <div className="h-4 w-32 rounded bg-[#EBEDFC]" />
+                <div className="h-3 w-16 rounded bg-[#EBEDFC]" />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       {isError && (
-        <p
+        <div
           role="alert"
-          className="mt-6 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
+          className="mt-6 flex items-center justify-between gap-3 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
         >
-          {errorMessage(error)}
-        </p>
+          <span>{errorMessage(error)}</span>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="shrink-0 font-semibold underline hover:no-underline"
+          >
+            Reintentar
+          </button>
+        </div>
       )}
 
       {categories !== undefined && (
@@ -318,43 +340,52 @@ export default function Categories() {
                 </div>
 
                 <ul className="mt-3 divide-y divide-[#C7C4D7]/30 rounded-xl border border-[#C7C4D7]/40 bg-white shadow-sm">
-                  {group.map((category) => (
-                    <li key={category.id} className="flex items-center gap-3 px-4 py-3">
-                      <CategoryIcon iconKey={category.icon_key} color={category.color} size="md" />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-[#171B26]">
-                          {category.name}
-                        </p>
-                        <p className="text-xs text-[#464554]">
-                          {TYPE_LABELS[category.type]} · {category.icon_key}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 gap-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            createCategory.reset()
-                            updateCategory.reset()
-                            setEditing(category)
-                          }}
-                          className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#F2F3FF]"
-                          title="Editar categoría"
-                          aria-label={`Editar ${category.name}`}
-                        >
-                          <Pencil size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleting(category)}
-                          className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
-                          title="Eliminar categoría"
-                          aria-label={`Eliminar ${category.name}`}
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
+                  {group.length === 0 ? (
+                    <li className="px-4 py-6 text-center text-sm text-[#464554]">
+                      No tenés categorías activas en {title.toLowerCase()}.
                     </li>
-                  ))}
+                  ) : (
+                    group.map((category) => (
+                      <li key={category.id} className="flex items-center gap-3 px-4 py-3">
+                        <CategoryIcon iconKey={category.icon_key} color={category.color} size="md" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-[#171B26]">
+                            {category.name}
+                          </p>
+                          <p className="text-xs text-[#464554]">
+                            {TYPE_LABELS[category.type]}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              createCategory.reset()
+                              updateCategory.reset()
+                              setEditing(category)
+                            }}
+                            className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#F2F3FF]"
+                            title="Editar categoría"
+                            aria-label={`Editar ${category.name}`}
+                          >
+                            <Pencil size={16} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteCategory.reset()
+                              setDeleting(category)
+                            }}
+                            className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
+                            title="Eliminar categoría"
+                            aria-label={`Eliminar ${category.name}`}
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    ))
+                  )}
                 </ul>
               </div>
             )
@@ -399,7 +430,7 @@ export default function Categories() {
       )}
 
       {deleting !== null && (
-        <Modal title="Eliminar categoría" onClose={() => setDeleting(null)}>
+        <Modal title="Eliminar categoría" onClose={closeDelete}>
           <p className="text-sm text-[#464554]">
             ¿Eliminar la categoría <strong>{deleting.name}</strong>? Solo es posible si todavía no
             tiene transacciones ni presupuestos.
@@ -418,7 +449,7 @@ export default function Categories() {
           <div className="mt-4 flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setDeleting(null)}
+              onClick={closeDelete}
               className="rounded-lg border border-slate-300 px-4 py-3 md:py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Cancelar

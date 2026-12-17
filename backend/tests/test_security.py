@@ -65,7 +65,7 @@ def test_decode_access_token_rejects_forged_token() -> None:
             "is_demo": False,
             "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
         },
-        "attacker-secret",
+        "attacker-secret-key-at-least-32-bytes",
         algorithm=security.ALGORITHM,
     )
 
@@ -76,3 +76,25 @@ def test_decode_access_token_rejects_forged_token() -> None:
 def test_decode_access_token_rejects_garbage_token() -> None:
     with pytest.raises(jwt.PyJWTError):
         security.decode_access_token("not.a.token")
+
+
+def test_decode_access_token_requires_exp_and_sub_claims() -> None:
+    missing_exp = jwt.encode(
+        {"sub": str(uuid.uuid4()), "email": "a@b.com", "is_demo": False},
+        security.settings.secret_key,
+        algorithm=security.ALGORITHM,
+    )
+    missing_sub = jwt.encode(
+        {
+            "email": "a@b.com",
+            "is_demo": False,
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+        },
+        security.settings.secret_key,
+        algorithm=security.ALGORITHM,
+    )
+
+    with pytest.raises(jwt.MissingRequiredClaimError):
+        security.decode_access_token(missing_exp)
+    with pytest.raises(jwt.MissingRequiredClaimError):
+        security.decode_access_token(missing_sub)

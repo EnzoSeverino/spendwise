@@ -4,9 +4,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
-BudgetStatus = Literal["ok", "warning", "exceeded"]
+from app.schemas.account import CurrencyCode
+from app.services.dashboard import MONTH_PATTERN
 
-MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
+BudgetStatus = Literal["ok", "warning", "exceeded"]
 
 
 class BudgetInput(BaseModel):
@@ -21,6 +22,7 @@ class BudgetInput(BaseModel):
     category_id: UUID
     month: str = Field(pattern=MONTH_PATTERN)
     limit_amount: Decimal = Field(max_digits=12, decimal_places=2)
+    currency: CurrencyCode = "ARS"
 
 
 class BudgetCategoryRef(BaseModel):
@@ -49,3 +51,14 @@ class BudgetOut(BaseModel):
     def serialize_amounts(self, value: Decimal) -> str:
         # D2: JSON amounts are two-decimal strings, never JSON floats.
         return f"{value:.2f}"
+
+
+class BudgetCopyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    month: str = Field(pattern=MONTH_PATTERN)
+
+
+class BudgetCopyOut(BaseModel):
+    created: list[BudgetOut]
+    skipped: int

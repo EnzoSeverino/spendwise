@@ -5,6 +5,8 @@ in ``tests/conftest.py``. Movements are seeded through direct SQL where the API
 is not the subject under test (balance and archive seams).
 """
 
+import csv
+import io
 import uuid
 from datetime import date
 from decimal import Decimal
@@ -1201,3 +1203,325 @@ async def test_demo_history_is_never_duplicated(client: httpx.AsyncClient) -> No
 
     assert me_second.json()["id"] == me_first.json()["id"]
     assert (await _list_transactions(client, second))["total"] == before
+
+
+async def test_search_escapes_like_wildcards_and_ignores_blank_queries(
+    client: httpx.AsyncClient,
+) -> None:
+    token, _ = await _register(client, "ana@example.com")
+    account_id = await _create_account(client, token, name="Caja", initial_balance="500.00")
+    expense_category = await _category_id(client, token, "Alimentación")
+
+    await _create_transaction(
+        client,
+        token,
+        account_id=account_id,
+        category_id=expense_category,
+        movement_type="expense",
+        amount="100.00",
+        description="Descuento 100% efectivo",
+    )
+    await _create_transaction(
+        client,
+        token,
+        account_id=account_id,
+        category_id=expense_category,
+        movement_type="expense",
+        amount="50.00",
+        description="Café_cortado",
+    )
+    await _create_transaction(
+        client,
+        token,
+        account_id=account_id,
+        category_id=expense_category,
+        movement_type="expense",
+        amount="25.00",
+        description="Supermercado",
+    )
+
+    percent_page = await _list_transactions(client, token, search="100%")
+    underscore_page = await _list_transactions(client, token, search="_")
+    blank_page = await _list_transactions(client, token, search="   ")
+
+    assert [item["description"] for item in percent_page["items"]] == ["Descuento 100% efectivo"]
+    assert [item["description"] for item in underscore_page["items"]] == ["Café_cortado"]
+    assert blank_page["total"] == 3
+
+
+async def test_list_transactions_rejects_out_of_range_month_years(
+    client: httpx.AsyncClient,
+) -> None:
+    token, _ = await _register(client, "ana@example.com")
+    for bad_month in ("0000-01", "9999-12"):
+        response = await client.get(
+            "/api/transactions", params={"month": bad_month}, headers=_auth(token)
+        )
+        assert response.status_code == 422
+        assert response.json()["code"] == "VALIDATION_ERROR"
+
+
+async def test_export_csv_respects_filters_ownership_and_sanitizes_formulas(
+    client: httpx.AsyncClient,
+) -> None:
+    ana_token, _ = await _register(client, "ana@example.com")
+    beto_token, _ = await _register(client, "beto@example.com")
+    ana_account = await _create_account(client, ana_token, name="Caja")
+    beto_account = await _create_account(client, beto_token, name="Caja Beto")
+    ana_expense = await _category_id(client, ana_token, "Alimentación")
+    beto_expense = await _category_id(client, beto_token, "Alimentación")
+
+    await _create_transaction(
+        client,
+        ana_token,
+        account_id=ana_account,
+        category_id=ana_expense,
+        movement_type="expense",
+        amount="120.50",
+        transaction_date="2026-12-10",
+        description="=CMD('calc')",
+    )
+    await _create_transaction(
+        client,
+        ana_token,
+        account_id=ana_account,
+        category_id=ana_expense,
+        movement_type="expense",
+        amount="80.00",
+        transaction_date="2026-11-10",
+        description="Mes anterior",
+    )
+    await _create_transaction(
+        client,
+        beto_token,
+        account_id=beto_account,
+        category_id=beto_expense,
+        movement_type="expense",
+        amount="999.00",
+        transaction_date="2026-12-10",
+        description="Ajeno",
+    )
+
+    response = await client.get(
+        "/api/transactions/export",
+        params={"month": "2026-12"},
+        headers=_auth(ana_token),
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/csv")
+    assert response.content.startswith(b"\xef\xbb\xbf")
+    text_body = response.content.decode("utf-8-sig")
+    rows = list(csv.reader(io.StringIO(text_body)))
+    assert rows[0] == ["Fecha", "Tipo", "Categoría", "Cuenta", "Descripción", "Monto", "Moneda"]
+    assert len(rows) == 2
+    assert rows[1] == [
+        "2026-12-10",
+        "Gasto",
+        "Alimentación",
+        "Caja",
+        "'=CMD('calc')",
+        "120.50",
+        "ARS",
+    ]
+
+
+async def test_demo_token_can_export_csv(client: httpx.AsyncClient) -> None:
+    token = await _demo_token(client)
+
+    response = await client.get("/api/transactions/export", headers=_auth(token))
+
+    assert response.status_code == 200
+    rows = list(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
+    assert len(rows) == len(DEMO_TRANSACTIONS) + 1
+
+
+# --- transfers --------------------------------------------------------------
+
+
+async def test_transfer_crud_balances_filters_and_csv_export(
+    client: httpx.AsyncClient,
+) -> None:
+    token, _ = await _register(client, "ana@example.com")
+    galicia = await _create_account(
+        client, token, name="Galicia", initial_balance="1000.00"
+    )
+    mp = await _create_account(
+        client, token, name="Mercado Pago", initial_balance="200.00"
+    )
+
+    created = await client.post(
+        "/api/transactions",
+        headers=_auth(token),
+        json={
+            "type": "transfer",
+            "amount": "350.00",
+            "transaction_date": "2026-12-12",
+            "account_id": galicia,
+            "destination_account_id": mp,
+            "description": "Fondeo billetera",
+        },
+    )
+    assert created.status_code == 201
+    tx = created.json()
+    assert tx["type"] == "transfer"
+    assert tx["category"] is None
+    assert tx["account"]["id"] == galicia
+    assert tx["destination_account"]["id"] == mp
+
+    balances = {
+        account["name"]: account["current_balance"]
+        for account in await _list_accounts(client, token)
+    }
+    assert balances["Galicia"] == "650.00"
+    assert balances["Mercado Pago"] == "550.00"
+
+    # Filtering by either origin or destination returns the transfer.
+    assert (await _list_transactions(client, token, account_id=galicia))["total"] == 1
+    assert (await _list_transactions(client, token, account_id=mp))["total"] == 1
+    assert (await _list_transactions(client, token, type="transfer"))["total"] == 1
+
+    # CSV export includes Transferencia and origin -> destination.
+    exported = await client.get("/api/transactions/export", headers=_auth(token))
+    assert exported.status_code == 200
+    rows = list(csv.reader(io.StringIO(exported.content.decode("utf-8-sig"))))
+    assert rows[1] == [
+        "2026-12-12",
+        "Transferencia",
+        "Transferencia",
+        "Galicia → Mercado Pago",
+        "Fondeo billetera",
+        "350.00",
+        "ARS",
+    ]
+
+    # Updating amount recalculates both accounts cleanly.
+    updated = await client.put(
+        f"/api/transactions/{tx['id']}",
+        headers=_auth(token),
+        json={
+            "type": "transfer",
+            "amount": "150.00",
+            "transaction_date": "2026-12-12",
+            "account_id": galicia,
+            "destination_account_id": mp,
+            "description": "Fondeo ajustado",
+        },
+    )
+    assert updated.status_code == 200
+    balances_after_update = {
+        account["name"]: account["current_balance"]
+        for account in await _list_accounts(client, token)
+    }
+    assert balances_after_update["Galicia"] == "850.00"
+    assert balances_after_update["Mercado Pago"] == "350.00"
+
+    # Deleting restores both balances.
+    deleted = await client.delete(f"/api/transactions/{tx['id']}", headers=_auth(token))
+    assert deleted.status_code == 204
+    balances_after_delete = {
+        account["name"]: account["current_balance"]
+        for account in await _list_accounts(client, token)
+    }
+    assert balances_after_delete["Galicia"] == "1000.00"
+    assert balances_after_delete["Mercado Pago"] == "200.00"
+
+
+async def test_transfer_validation_and_destination_archiving(
+    client: httpx.AsyncClient,
+) -> None:
+    token, _ = await _register(client, "ana@example.com")
+    foreign_token, _ = await _register(client, "beto@example.com")
+    origin = await _create_account(client, token, name="Origen", initial_balance="500.00")
+    dest = await _create_account(client, token, name="Destino", initial_balance="0.00")
+    foreign_acc = await _create_account(client, foreign_token, name="Ajena")
+    category_id = await _category_id(client, token, "Alimentación")
+
+    same = await client.post(
+        "/api/transactions",
+        headers=_auth(token),
+        json={
+            "type": "transfer",
+            "amount": "50.00",
+            "transaction_date": "2026-12-10",
+            "account_id": origin,
+            "destination_account_id": origin,
+        },
+    )
+    assert same.status_code == 422
+    assert same.json()["code"] == "TRANSFER_SAME_ACCOUNT"
+
+    missing_dest = await client.post(
+        "/api/transactions",
+        headers=_auth(token),
+        json={
+            "type": "transfer",
+            "amount": "50.00",
+            "transaction_date": "2026-12-10",
+            "account_id": origin,
+        },
+    )
+    assert missing_dest.status_code == 422
+    assert missing_dest.json()["code"] == "TRANSFER_DESTINATION_REQUIRED"
+
+    with_category = await client.post(
+        "/api/transactions",
+        headers=_auth(token),
+        json={
+            "type": "transfer",
+            "amount": "50.00",
+            "transaction_date": "2026-12-10",
+            "account_id": origin,
+            "destination_account_id": dest,
+            "category_id": category_id,
+        },
+    )
+    assert with_category.status_code == 422
+    assert with_category.json()["code"] == "TRANSFER_CATEGORY_FORBIDDEN"
+
+    foreign_dest = await client.post(
+        "/api/transactions",
+        headers=_auth(token),
+        json={
+            "type": "transfer",
+            "amount": "50.00",
+            "transaction_date": "2026-12-10",
+            "account_id": origin,
+            "destination_account_id": foreign_acc,
+        },
+    )
+    assert foreign_dest.status_code == 404
+    assert foreign_dest.json()["code"] == "ACCOUNT_NOT_FOUND"
+
+    # Valid transfer -> destination account must archive (200) instead of deleting.
+    valid = await client.post(
+        "/api/transactions",
+        headers=_auth(token),
+        json={
+            "type": "transfer",
+            "amount": "100.00",
+            "transaction_date": "2026-12-10",
+            "account_id": origin,
+            "destination_account_id": dest,
+        },
+    )
+    assert valid.status_code == 201
+
+    archived = await client.delete(f"/api/accounts/{dest}", headers=_auth(token))
+    assert archived.status_code == 200
+    assert archived.json()["is_active"] is False
+
+    # Transfers into an archived account are rejected.
+    rejected_archived = await client.post(
+        "/api/transactions",
+        headers=_auth(token),
+        json={
+            "type": "transfer",
+            "amount": "20.00",
+            "transaction_date": "2026-12-11",
+            "account_id": origin,
+            "destination_account_id": dest,
+        },
+    )
+    assert rejected_archived.status_code == 422
+    assert rejected_archived.json()["code"] == "TRANSACTION_ACCOUNT_INACTIVE"

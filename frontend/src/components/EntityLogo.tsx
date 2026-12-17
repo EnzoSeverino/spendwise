@@ -52,7 +52,7 @@ interface EntityLogoProps {
   className?: string
 }
 
-export function EntityLogo({ iconKey, size = 20, className = '' }: EntityLogoProps) {
+export function EntityLogo({ iconKey, size = 24, className = '' }: EntityLogoProps) {
   const logo = ENTITY_LOGOS[iconKey]
   if (logo !== undefined) {
     return (
@@ -61,7 +61,7 @@ export function EntityLogo({ iconKey, size = 20, className = '' }: EntityLogoPro
         alt=""
         width={size}
         height={size}
-        className={`shrink-0 rounded-sm ${className}`}
+        className={`shrink-0 rounded-md object-contain ${className}`}
       />
     )
   }

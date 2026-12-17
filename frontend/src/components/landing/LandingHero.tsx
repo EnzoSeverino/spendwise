@@ -1,16 +1,22 @@
 import { CheckCircle2, PlayCircle } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
-const MICRO_BADGES = ['100% gratuito', 'Sin tarjeta de crédito', 'Control en ARS']
+const MICRO_BADGES = [
+  '100% gratuito',
+  'Multimoneda ARS y USD',
+  'Dólar Oficial, MEP y Blue',
+  'Acceso con Google',
+]
 
 interface LandingHeroProps {
   onDemo: () => void
   isPending: boolean
+  isSlow: boolean
   error: string | null
 }
 
 /** §6.1.2: dark hero with glows, gradient headline, CTAs and micro-badges. */
-export function LandingHero({ onDemo, isPending, error }: LandingHeroProps) {
+export function LandingHero({ onDemo, isPending, isSlow, error }: LandingHeroProps) {
   return (
     <section className="relative overflow-hidden bg-[#0B0F19] pt-20 pb-28 md:pb-48">
       <div
@@ -36,8 +42,8 @@ export function LandingHero({ onDemo, isPending, error }: LandingHeroProps) {
           style={{ animationDelay: '90ms' }}
           className="sw-fade-up mx-auto mt-6 max-w-2xl text-center text-[18px] leading-[28px] text-[#C7C4D7]"
         >
-          Registrá cada ingreso y gasto en pesos, seguí el saldo de todas tus cuentas y recibí
-          alertas antes de pasar tus límites mensuales.
+          Controlá ingresos, gastos y compras en cuotas en pesos y dólares, automatizá suscripciones,
+          seguí tus metas de ahorro y anticipá tus presupuestos con alertas e insights automáticos.
         </p>
 
         <div
@@ -60,6 +66,15 @@ export function LandingHero({ onDemo, isPending, error }: LandingHeroProps) {
             {isPending ? 'Entrando…' : 'Probar Demo'}
           </button>
         </div>
+
+        {isSlow && (
+          <p
+            role="status"
+            className="mx-auto mt-4 max-w-xl rounded-lg border border-[#767586]/40 bg-[#2C303B]/70 px-4 py-2.5 text-center text-[13px] text-[#C7C4D7]"
+          >
+            Iniciando el servidor, esto puede demorar unos segundos la primera vez…
+          </p>
+        )}
 
         {error !== null && (
           <p
