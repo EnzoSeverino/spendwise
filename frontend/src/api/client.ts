@@ -1,12 +1,27 @@
-import { getToken } from '../auth/store'
+import { getToken, setToken, type TokenEnvelope } from '../auth/store'
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '')
 
 type UnauthorizedHandler = () => void
+type TokenRefreshedHandler = (envelope: TokenEnvelope) => void
+
 let unauthorizedHandler: UnauthorizedHandler | null = null
+let tokenRefreshedHandler: TokenRefreshedHandler | null = null
+let refreshPromise: Promise<boolean> | null = null
 
 export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
   unauthorizedHandler = handler
+}
+
+export function setTokenRefreshedHandler(handler: TokenRefreshedHandler | null): void {
+  tokenRefreshedHandler = handler
+}
+
+export function logoutServerSession(): void {
+  void fetch(`${API_BASE}/auth/logout`, {
+    method: 'POST',
+    credentials: 'include',
+  }).catch(() => undefined)
 }
 
 export interface ApiErrorBody {
@@ -26,10 +41,37 @@ export class ApiError extends Error {
   }
 }
 
+async function attemptTokenRefresh(): Promise<boolean> {
+  if (refreshPromise !== null) {
+    return refreshPromise
+  }
+  refreshPromise = (async () => {
+    try {
+      const response = await fetch(`${API_BASE}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+      })
+      if (!response.ok) return false
+      const envelope = (await response.json()) as TokenEnvelope
+      if (!envelope?.access_token) return false
+      setToken(envelope.access_token)
+      tokenRefreshedHandler?.(envelope)
+      return true
+    } catch {
+      return false
+    } finally {
+      refreshPromise = null
+    }
+  })()
+  return refreshPromise
+}
+
 async function performFetch(
   path: string,
   options: RequestInit,
   accept: string,
+  retried = false,
 ): Promise<Response> {
   const headers = new Headers(options.headers)
   headers.set('Accept', accept)
@@ -42,14 +84,21 @@ async function performFetch(
     headers.set('Authorization', `Bearer ${token}`)
   }
 
-  const response = await fetch(`${API_BASE}${path}`, { ...options, headers })
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers,
+    credentials: 'include',
+  })
 
   if (!response.ok) {
-    if (
-      response.status === 401 &&
-      token !== null &&
-      !/^\/auth\/(login|register|demo)(?:$|\?)/.test(path)
-    ) {
+    const isAuthRoute = /^\/auth\/(login|register|demo|refresh|logout|google)(?:$|\?)/.test(path)
+    if (response.status === 401 && token !== null && !retried && !isAuthRoute) {
+      const refreshed = await attemptTokenRefresh()
+      if (refreshed) {
+        return performFetch(path, options, accept, true)
+      }
+      unauthorizedHandler?.()
+    } else if (response.status === 401 && token !== null && !isAuthRoute) {
       unauthorizedHandler?.()
     }
     let body: Partial<ApiErrorBody> = {}

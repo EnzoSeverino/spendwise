@@ -9,7 +9,13 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { ApiError, apiFetch, setUnauthorizedHandler } from '../api/client'
+import {
+  ApiError,
+  apiFetch,
+  logoutServerSession,
+  setTokenRefreshedHandler,
+  setUnauthorizedHandler,
+} from '../api/client'
 
 export interface User {
   id: string
@@ -83,6 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const endSession = useCallback(() => {
     sessionVersionRef.current += 1
+    logoutServerSession()
     clearToken()
     queryClient.clear()
     setUser(null)
@@ -102,8 +109,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setUnauthorizedHandler(endSession)
+    setTokenRefreshedHandler((envelope) => {
+      setToken(envelope.access_token)
+      setUser(envelope.user)
+      setBootstrapError(null)
+      setStatus('authenticated')
+    })
     return () => {
       setUnauthorizedHandler(null)
+      setTokenRefreshedHandler(null)
     }
   }, [endSession])
 

@@ -26,7 +26,14 @@ from app.routers import (
 MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
-PUBLIC_AUTH_PATHS = {"/api/auth/login", "/api/auth/register", "/api/auth/demo"}
+PUBLIC_AUTH_PATHS = {
+    "/api/auth/login",
+    "/api/auth/register",
+    "/api/auth/demo",
+    "/api/auth/refresh",
+    "/api/auth/logout",
+    "/api/auth/google",
+}
 
 
 def _is_api_path(path: str) -> bool:

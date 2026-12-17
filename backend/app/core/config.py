@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     secret_key: str
     access_token_expire_minutes: int = 60
+    refresh_token_expire_days: int = 30
+    cookie_secure: bool = False
+    google_client_id: str | None = None
 
     @property
     def cors_origins_list(self) -> list[str]:

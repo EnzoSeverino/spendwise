@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { apiFetch } from '../api/client'
 import { useAuth, type TokenEnvelope } from '../auth/store'
 import { BrandLogo } from '../components/BrandLogo'
+import { GoogleSignInButton } from '../components/GoogleSignInButton'
 import { errorMessage } from '../lib/errors'
 import { useSlowLoading } from '../lib/useSlowLoading'
 
@@ -143,6 +144,12 @@ export default function Login() {
         >
           {demoMutation.isPending ? 'Entrando…' : 'Probar Demo'}
         </button>
+
+        <GoogleSignInButton
+          mode="signin"
+          onSuccess={enterApp}
+          onError={(message) => setError(message)}
+        />
 
         <p className="mt-6 text-center text-sm text-[#464554]">
           ¿No tenés cuenta?{' '}

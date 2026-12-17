@@ -341,6 +341,22 @@ def rates_unavailable() -> AppError:
     )
 
 
+def google_auth_not_configured() -> AppError:
+    return AppError(
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        "GOOGLE_AUTH_NOT_CONFIGURED",
+        "El inicio de sesión con Google no está configurado en el servidor",
+    )
+
+
+def google_token_invalid() -> AppError:
+    return AppError(
+        status.HTTP_401_UNAUTHORIZED,
+        "GOOGLE_TOKEN_INVALID",
+        "No pudimos verificar tu cuenta de Google",
+    )
+
+
 def error_envelope(code: str, message: str) -> dict[str, str]:
     return {"code": code, "message": message}
 
@@ -405,6 +421,8 @@ __all__: list[str] = [
     "goal_insufficient_funds",
     "goal_not_found",
     "goal_target_not_positive",
+    "google_auth_not_configured",
+    "google_token_invalid",
     "installment_amount_too_small",
     "installments_expense_only",
     "invalid_credentials",

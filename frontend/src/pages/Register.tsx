@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { apiFetch } from '../api/client'
 import { useAuth, type TokenEnvelope } from '../auth/store'
 import { BrandLogo } from '../components/BrandLogo'
+import { GoogleSignInButton } from '../components/GoogleSignInButton'
 import { errorMessage } from '../lib/errors'
 import { useSlowLoading } from '../lib/useSlowLoading'
 
@@ -121,6 +122,15 @@ export default function Register() {
             {registerMutation.isPending ? 'Creando cuenta…' : 'Crear cuenta gratis'}
           </button>
         </form>
+
+        <GoogleSignInButton
+          mode="signup"
+          onSuccess={(envelope) => {
+            startSession(envelope)
+            navigate('/dashboard', { replace: true })
+          }}
+          onError={(message) => setError(message)}
+        />
 
         <p className="mt-6 text-center text-sm text-[#464554]">
           ¿Ya tenés cuenta?{' '}

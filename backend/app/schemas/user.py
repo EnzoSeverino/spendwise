@@ -103,3 +103,9 @@ class TokenEnvelope(BaseModel):
     user: UserOut
     access_token: str
     token_type: Literal["bearer"] = "bearer"
+
+
+class GoogleLoginIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    credential: str = Field(min_length=10, max_length=8192)
