@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import type { GoalInput, SavingsGoal } from '../api/goals'
 import { errorMessage } from '../lib/errors'
+import { currencyInputLabel, type CurrencyCode } from '../lib/format'
 import { GOAL_COLOR_PRESETS, GOAL_ICON_OPTIONS } from '../lib/goals'
 import { DemoNotice } from './DemoNotice'
 import { GoalIcon } from './GoalIcon'
@@ -34,6 +35,9 @@ export function GoalFormModal({
   const [currentAmount, setCurrentAmount] = useState(
     goal !== null ? goal.current_amount.toFixed(2) : '0.00',
   )
+  const [currency, setCurrency] = useState<CurrencyCode>(
+    (goal?.currency as CurrencyCode | undefined) ?? 'ARS',
+  )
   const [targetDate, setTargetDate] = useState(goal?.target_date ?? '')
   const [iconKey, setIconKey] = useState(goal?.icon_key ?? 'piggy-bank')
   const [color, setColor] = useState(goal?.color ?? '#4648D4')
@@ -62,6 +66,7 @@ export function GoalFormModal({
       name: trimmedName,
       target_amount: targetAmount,
       current_amount: currentAmount === '' ? '0.00' : currentAmount,
+      currency,
       target_date: targetDate === '' ? null : targetDate,
       icon_key: iconKey,
       color,
@@ -100,13 +105,41 @@ export function GoalFormModal({
           />
         </div>
 
+        <fieldset>
+          <legend className="block text-sm font-medium text-slate-700">Moneda</legend>
+          <div className="mt-1.5 grid grid-cols-2 gap-2">
+            {(
+              [
+                { code: 'ARS', label: 'Pesos (ARS $)' },
+                { code: 'USD', label: 'Dólares (USD US$)' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.code}
+                type="button"
+                onClick={() => setCurrency(opt.code)}
+                aria-pressed={currency === opt.code}
+                className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+                  currency === opt.code
+                    ? 'border-[#4648D4] bg-[#E1E0FF] text-[#2F2EBE]'
+                    : 'border-slate-200 bg-white text-[#464554] hover:border-[#4648D4]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="goal-target" className="block text-sm font-medium text-slate-700">
               Monto objetivo
             </label>
             <div className="sw-field-group mt-1 flex items-center rounded-lg border border-[#C7C4D7]/50 bg-white focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
-              <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">ARS $</span>
+              <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">
+                {currencyInputLabel(currency)}
+              </span>
               <input
                 id="goal-target"
                 type="number"
@@ -126,7 +159,9 @@ export function GoalFormModal({
               {editing ? 'Monto acumulado' : 'Ahorro inicial'}
             </label>
             <div className="sw-field-group mt-1 flex items-center rounded-lg border border-[#C7C4D7]/50 bg-white focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
-              <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">ARS $</span>
+              <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">
+                {currencyInputLabel(currency)}
+              </span>
               <input
                 id="goal-current"
                 type="number"

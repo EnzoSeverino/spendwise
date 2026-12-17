@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { CurrencyCode } from '../lib/format'
 import { apiFetch } from './client'
 
 export type BudgetStatus = 'ok' | 'warning' | 'exceeded'
@@ -36,6 +37,7 @@ export interface BudgetInput {
   category_id: string
   month: string
   limit_amount: string
+  currency?: CurrencyCode
 }
 
 export interface BudgetCopyResult {

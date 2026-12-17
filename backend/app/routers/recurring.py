@@ -94,6 +94,7 @@ async def create_recurring_rule(
         category_id=category.id,
         type=payload.type,
         amount=payload.amount,
+        currency=account.currency,
         description=payload.description,
         frequency=payload.frequency,
         next_run_date=payload.next_run_date,
@@ -116,6 +117,7 @@ async def update_recurring_rule(
     account, category = await _resolve_rule_refs(session, user, payload)
     rule.type = payload.type
     rule.amount = payload.amount
+    rule.currency = account.currency
     rule.description = payload.description
     rule.account_id = account.id
     rule.category_id = category.id

@@ -68,6 +68,7 @@ async def create_goal(
         name=payload.name,
         target_amount=payload.target_amount,
         current_amount=payload.current_amount,
+        currency=payload.currency,
         target_date=payload.target_date,
         icon_key=payload.icon_key,
         color=payload.color,
@@ -91,6 +92,7 @@ async def update_goal(
     goal.name = payload.name
     goal.target_amount = payload.target_amount
     goal.current_amount = payload.current_amount
+    goal.currency = payload.currency
     goal.target_date = payload.target_date
     goal.icon_key = payload.icon_key
     goal.color = payload.color

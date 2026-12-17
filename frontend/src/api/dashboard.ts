@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import type { CurrencyCode } from '../lib/format'
 import { apiFetch } from './client'
 
 /** JSON shapes of the API: amounts are two-decimal strings (design D4). */
@@ -160,49 +161,53 @@ function toDashboardInsights(payload: DashboardInsightsPayload): DashboardInsigh
   }
 }
 
-export function useDashboardKpis(month: string) {
+export function useDashboardKpis(month: string, currency: CurrencyCode = 'ARS') {
   return useQuery({
-    queryKey: ['dashboard', 'kpis', month],
+    queryKey: ['dashboard', 'kpis', month, currency],
     queryFn: async ({ signal }) =>
       toDashboardKpis(
-        await apiFetch<DashboardKpisPayload>(`/dashboard/kpis?month=${month}`, { signal }),
-      ),
-  })
-}
-
-export function useDashboardEvolution(month: string) {
-  return useQuery({
-    queryKey: ['dashboard', 'evolution', month],
-    queryFn: async ({ signal }) =>
-      toDashboardEvolution(
-        await apiFetch<DashboardEvolutionPayload>(`/dashboard/evolution?month=${month}`, {
+        await apiFetch<DashboardKpisPayload>(`/dashboard/kpis?month=${month}&currency=${currency}`, {
           signal,
         }),
       ),
   })
 }
 
-export function useDashboardCategoryDistribution(month: string) {
+export function useDashboardEvolution(month: string, currency: CurrencyCode = 'ARS') {
   return useQuery({
-    queryKey: ['dashboard', 'distribution', month],
+    queryKey: ['dashboard', 'evolution', month, currency],
     queryFn: async ({ signal }) =>
-      toDashboardCategoryDistribution(
-        await apiFetch<DashboardCategoryDistributionPayload>(
-          `/dashboard/expenses-by-category?month=${month}`,
+      toDashboardEvolution(
+        await apiFetch<DashboardEvolutionPayload>(
+          `/dashboard/evolution?month=${month}&currency=${currency}`,
           { signal },
         ),
       ),
   })
 }
 
-export function useDashboardInsights(month: string) {
+export function useDashboardCategoryDistribution(month: string, currency: CurrencyCode = 'ARS') {
   return useQuery({
-    queryKey: ['dashboard', 'insights', month],
+    queryKey: ['dashboard', 'distribution', month, currency],
+    queryFn: async ({ signal }) =>
+      toDashboardCategoryDistribution(
+        await apiFetch<DashboardCategoryDistributionPayload>(
+          `/dashboard/expenses-by-category?month=${month}&currency=${currency}`,
+          { signal },
+        ),
+      ),
+  })
+}
+
+export function useDashboardInsights(month: string, currency: CurrencyCode = 'ARS') {
+  return useQuery({
+    queryKey: ['dashboard', 'insights', month, currency],
     queryFn: async ({ signal }) =>
       toDashboardInsights(
-        await apiFetch<DashboardInsightsPayload>(`/dashboard/insights?month=${month}`, {
-          signal,
-        }),
+        await apiFetch<DashboardInsightsPayload>(
+          `/dashboard/insights?month=${month}&currency=${currency}`,
+          { signal },
+        ),
       ),
   })
 }

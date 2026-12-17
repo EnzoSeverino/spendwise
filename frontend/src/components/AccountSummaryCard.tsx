@@ -1,7 +1,7 @@
 import type { KeyboardEvent, ReactNode } from 'react'
 import { type Account, type AccountType } from '../api/accounts'
 import { EntityLogo } from './EntityLogo'
-import { formatARS } from '../lib/format'
+import { currencyPrefix, formatMoney } from '../lib/format'
 import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
@@ -56,7 +56,18 @@ export function AccountSummaryCard({
           <EntityLogo iconKey={account.icon_key} size={26} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-[#171B26]">{account.name}</p>
+          <div className="flex items-center gap-1.5">
+            <p className="truncate text-sm font-semibold text-[#171B26]">{account.name}</p>
+            <span
+              className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                account.currency === 'USD'
+                  ? 'bg-[#6FFBBE]/50 text-[#006C49]'
+                  : 'bg-[#EBEDFC] text-[#464554]'
+              }`}
+            >
+              {account.currency}
+            </span>
+          </div>
           <p className="text-xs text-[#464554]">{ACCOUNT_TYPE_LABELS[account.type]}</p>
         </div>
         {children}
@@ -67,8 +78,8 @@ export function AccountSummaryCard({
         }`}
       >
         {hidden
-          ? `$ ${MASKED_AMOUNT}`
-          : `${negative ? '- ' : ''}$ ${formatARS(Math.abs(account.current_balance))}`}
+          ? `${currencyPrefix(account.currency)} ${MASKED_AMOUNT}`
+          : `${negative ? '- ' : ''}${formatMoney(Math.abs(account.current_balance), account.currency)}`}
       </p>
     </article>
   )

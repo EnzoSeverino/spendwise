@@ -14,6 +14,8 @@ HEX_COLOR_RE = re.compile(HEX_COLOR_PATTERN)
 
 ACCOUNT_TYPES: tuple[str, ...] = ("cash", "bank", "wallet", "card")
 
+SUPPORTED_CURRENCIES: tuple[str, ...] = ("ARS", "USD")
+
 GENERIC_ACCOUNT_ICON_KEYS: tuple[str, ...] = (
     "cash",
     "generic_bank",
@@ -108,12 +110,13 @@ class CategorySeed:
 
 @dataclass(frozen=True)
 class AccountSeed:
-    """One seeded account row: name, type, icon_key, and ARS initial balance."""
+    """One seeded account row: name, type, icon_key, initial balance, and currency."""
 
     name: str
     type: str
     icon_key: str
     initial_balance: Decimal
+    currency: str = "ARS"
 
 
 @dataclass(frozen=True)
@@ -189,6 +192,7 @@ DEMO_ACCOUNTS: tuple[AccountSeed, ...] = (
     AccountSeed("Efectivo", "cash", "cash", Decimal("85000.00")),
     AccountSeed("Mercado Pago", "wallet", "mercado_pago", Decimal("412500.00")),
     AccountSeed("Banco Galicia", "bank", "galicia", Decimal("1075300.00")),
+    AccountSeed("Ahorro USD", "bank", "brubank", Decimal("1250.00"), "USD"),
 )
 
 # Design D9: deterministic multi-month history for the demo account. Dates are
@@ -210,6 +214,12 @@ DEMO_TRANSACTIONS: tuple[DemoTransactionSeed, ...] = (
     DemoTransactionSeed(0, 10, "expense", "18200.00", "Mercado Pago", "Alimentación", "Almuerzo"),
     DemoTransactionSeed(
         0, 12, "income", "245000.00", "Banco Galicia", "Freelance / Extras", "Proyecto freelance"
+    ),
+    DemoTransactionSeed(
+        0, 4, "income", "450.00", "Ahorro USD", "Freelance / Extras", "Proyecto exterior USD"
+    ),
+    DemoTransactionSeed(
+        0, 7, "expense", "20.00", "Ahorro USD", "Suscripciones", "Cloud hosting USD"
     ),
     # --- month 1 ---
     DemoTransactionSeed(

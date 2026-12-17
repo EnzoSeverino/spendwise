@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { CurrencyCode } from '../lib/format'
 import { ACCOUNTS_KEY } from './accounts'
 import { BUDGETS_KEY } from './budgets'
 import { apiFetch, apiFetchBlob } from './client'
@@ -63,6 +64,7 @@ export interface TransactionFilters {
   type: 'all' | TransactionType
   category_id: string | null
   account_id: string | null
+  currency?: CurrencyCode | null
   /** Calendar month as `YYYY-MM`. */
   month: string | null
   /** Optional page size (the dashboard's "Últimas transacciones" asks for 5). */
@@ -101,6 +103,7 @@ function toQuery(filters: TransactionFilters): Record<string, string | number> {
   if (filters.type && filters.type !== 'all') query.type = filters.type
   if (filters.category_id) query.category_id = filters.category_id
   if (filters.account_id) query.account_id = filters.account_id
+  if (filters.currency) query.currency = filters.currency
   if (filters.month) query.month = filters.month
   if (filters.page_size !== undefined) query.page_size = filters.page_size
   return query

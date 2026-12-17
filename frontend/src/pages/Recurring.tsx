@@ -18,7 +18,7 @@ import { DemoNotice } from '../components/DemoNotice'
 import { Modal } from '../components/Modal'
 import { RecurringFormModal } from '../components/RecurringFormModal'
 import { errorMessage } from '../lib/errors'
-import { formatARS } from '../lib/format'
+import { currencyPrefix, formatMoney } from '../lib/format'
 import { FREQUENCY_LABELS, formatRecurringDate } from '../lib/recurring'
 import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 
@@ -43,7 +43,8 @@ export default function Recurring() {
   const [deleting, setDeleting] = useState<RecurringRule | null>(null)
   const [statusNotice, setStatusNotice] = useState<string | null>(null)
 
-  const displayMoney = (value: number) => (hidden ? MASKED_AMOUNT : `$${formatARS(value)}`)
+  const displayMoney = (value: number, currency: string = 'ARS') =>
+    hidden ? `${currencyPrefix(currency)} ${MASKED_AMOUNT}` : formatMoney(value, currency)
 
   const closeForm = () => {
     setCreating(false)
@@ -90,10 +91,16 @@ export default function Recurring() {
   const pausedCount = allRules.length - activeRules.length
   const totalDue = activeRules.reduce((sum, rule) => sum + rule.due_count, 0)
   const monthlyExpense = activeRules
-    .filter((rule) => rule.type === 'expense')
+    .filter((rule) => rule.type === 'expense' && rule.currency !== 'USD')
+    .reduce((sum, rule) => sum + rule.monthly_equivalent, 0)
+  const monthlyExpenseUsd = activeRules
+    .filter((rule) => rule.type === 'expense' && rule.currency === 'USD')
     .reduce((sum, rule) => sum + rule.monthly_equivalent, 0)
   const monthlyIncome = activeRules
-    .filter((rule) => rule.type === 'income')
+    .filter((rule) => rule.type === 'income' && rule.currency !== 'USD')
+    .reduce((sum, rule) => sum + rule.monthly_equivalent, 0)
+  const monthlyIncomeUsd = activeRules
+    .filter((rule) => rule.type === 'income' && rule.currency === 'USD')
     .reduce((sum, rule) => sum + rule.monthly_equivalent, 0)
 
   const filteredRules = allRules.filter((rule) => {
@@ -212,16 +219,30 @@ export default function Recurring() {
                 Gastos fijos / mes
               </p>
               <p className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-[#171B26]">
-                {displayMoney(monthlyExpense)}
+                {monthlyExpense > 0 || monthlyExpenseUsd === 0
+                  ? displayMoney(monthlyExpense, 'ARS')
+                  : displayMoney(monthlyExpenseUsd, 'USD')}
               </p>
+              {monthlyExpense > 0 && monthlyExpenseUsd > 0 && (
+                <p className="mt-1 text-xs font-semibold tabular-nums text-[#464554]">
+                  + {displayMoney(monthlyExpenseUsd, 'USD')}
+                </p>
+              )}
             </div>
             <div className="rounded-xl border border-[#C7C4D7]/40 bg-white p-5 shadow-sm">
               <p className="text-xs font-medium uppercase tracking-wide text-[#767586]">
                 Ingresos fijos / mes
               </p>
               <p className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-[#006C49]">
-                {displayMoney(monthlyIncome)}
+                {monthlyIncome > 0 || monthlyIncomeUsd === 0
+                  ? displayMoney(monthlyIncome, 'ARS')
+                  : displayMoney(monthlyIncomeUsd, 'USD')}
               </p>
+              {monthlyIncome > 0 && monthlyIncomeUsd > 0 && (
+                <p className="mt-1 text-xs font-semibold tabular-nums text-[#006C49]">
+                  + {displayMoney(monthlyIncomeUsd, 'USD')}
+                </p>
+              )}
             </div>
             <div className="rounded-xl border border-[#C7C4D7]/40 bg-white p-5 shadow-sm">
               <p className="text-xs font-medium uppercase tracking-wide text-[#767586]">
@@ -336,11 +357,11 @@ export default function Recurring() {
                         }`}
                       >
                         {rule.type === 'income' ? '+' : '-'}
-                        {displayMoney(rule.amount)}
+                        {displayMoney(rule.amount, rule.currency)}
                       </p>
                       {rule.frequency !== 'monthly' && (
                         <p className="text-[11px] tabular-nums text-[#767586]">
-                          ~{displayMoney(rule.monthly_equivalent)}/mes
+                          ~{displayMoney(rule.monthly_equivalent, rule.currency)}/mes
                         </p>
                       )}
                     </div>

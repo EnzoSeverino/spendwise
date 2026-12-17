@@ -7,7 +7,7 @@ import {
   type SavingsGoal,
 } from '../api/goals'
 import { errorMessage } from '../lib/errors'
-import { formatARS } from '../lib/format'
+import { currencyInputLabel, currencyPrefix, formatARS, formatMoney } from '../lib/format'
 import { formatGoalDate, todayLocalIso } from '../lib/goals'
 import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 import { DemoNotice } from './DemoNotice'
@@ -38,7 +38,8 @@ export function GoalContributionModal({
   const addContribution = useAddGoalContribution()
   const history = useGoalContributions(goal.id)
 
-  const displayMoney = (value: number) => (hidden ? MASKED_AMOUNT : `$${formatARS(value)}`)
+  const displayMoney = (value: number) =>
+    hidden ? `${currencyPrefix(goal.currency)} ${MASKED_AMOUNT}` : formatMoney(value, goal.currency)
 
   const handleKindChange = (nextKind: GoalContributionKind) => {
     setKind(nextKind)
@@ -171,7 +172,9 @@ export function GoalContributionModal({
                 Monto
               </label>
               <div className="sw-field-group mt-1 flex items-center rounded-lg border border-[#C7C4D7]/50 bg-white focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
-                <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">ARS $</span>
+                <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">
+                  {currencyInputLabel(goal.currency)}
+                </span>
                 <input
                   id="contrib-amount"
                   type="number"

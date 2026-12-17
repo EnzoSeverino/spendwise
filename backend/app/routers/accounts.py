@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
-from app.core.errors import account_name_taken, account_not_found
+from app.core.errors import account_currency_immutable, account_name_taken, account_not_found
 from app.core.security import get_current_user
 from app.models.account import Account
 from app.models.transaction import Transaction
@@ -119,6 +119,7 @@ async def create_account(
         type=payload.type,
         icon_key=payload.icon_key,
         initial_balance=payload.initial_balance,
+        currency=payload.currency,
     )
     session.add(account)
     try:
@@ -140,6 +141,10 @@ async def update_account(
 ) -> AccountOut:
     account = await _get_owned_account(session, user, account_id, active_only=True)
     await _ensure_name_free(session, user, payload.name, exclude_id=account.id)
+    if payload.currency != account.currency:
+        if await _has_history(session, account):
+            raise account_currency_immutable()
+        account.currency = payload.currency
     account.name = payload.name
     account.type = payload.type
     account.icon_key = payload.icon_key

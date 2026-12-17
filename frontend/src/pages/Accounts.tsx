@@ -14,7 +14,9 @@ import { ACCOUNT_TYPE_LABELS, AccountSummaryCard } from '../components/AccountSu
 import { DemoNotice } from '../components/DemoNotice'
 import { EntityLogo, ACCOUNT_ICON_KEYS } from '../components/EntityLogo'
 import { Modal } from '../components/Modal'
+import { UsdRateBar } from '../components/UsdRateBar'
 import { errorMessage } from '../lib/errors'
+import { currencyInputLabel, type CurrencyCode } from '../lib/format'
 
 const ACCOUNT_TYPES: AccountType[] = ['cash', 'bank', 'wallet', 'card']
 
@@ -44,12 +46,13 @@ function AccountForm({
   const [type, setType] = useState<AccountType>(initial.type)
   const [iconKey, setIconKey] = useState(initial.icon_key)
   const [balance, setBalance] = useState(initial.initial_balance)
+  const [currency, setCurrency] = useState<CurrencyCode>(initial.currency)
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     // D11: the demo submit path is a no-op — not even Enter can fire a request.
     if (isDemo) return
-    onSubmit({ name, type, icon_key: iconKey, initial_balance: balance })
+    onSubmit({ name, type, icon_key: iconKey, initial_balance: balance, currency })
   }
 
   return (
@@ -98,6 +101,32 @@ function AccountForm({
         </div>
 
         <fieldset>
+          <legend className="block text-sm font-medium text-[#171B26]">Moneda</legend>
+          <div className="mt-1.5 grid grid-cols-2 gap-2">
+            {(
+              [
+                { code: 'ARS', label: 'Pesos (ARS $)' },
+                { code: 'USD', label: 'Dólares (USD US$)' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.code}
+                type="button"
+                onClick={() => setCurrency(opt.code)}
+                aria-pressed={currency === opt.code}
+                className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
+                  currency === opt.code
+                    ? 'border-[#4648D4] bg-[#E1E0FF] text-[#2F2EBE]'
+                    : 'border-slate-200 bg-white text-[#464554] hover:border-[#4648D4]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
           <legend className="block text-sm font-medium text-[#171B26]">Ícono</legend>
           <div className="mt-2 grid grid-cols-5 gap-2 sm:grid-cols-6">
             {ACCOUNT_ICON_KEYS.map((key) => (
@@ -124,7 +153,9 @@ function AccountForm({
             Saldo inicial
           </label>
           <div className="sw-field-group mt-1 flex items-center rounded-lg border border-[#C7C4D7]/50 bg-white focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
-            <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">ARS $</span>
+            <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">
+              {currencyInputLabel(currency)}
+            </span>
             <input
               id="account-balance"
               type="number"
@@ -274,8 +305,10 @@ export default function Accounts() {
       )}
 
       {accounts !== undefined && (
-        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {accounts.map((account) => (
+        <div className="mt-6 space-y-5">
+          <UsdRateBar />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {accounts.map((account) => (
             <AccountSummaryCard key={account.id} account={account}>
               <div className="flex shrink-0 gap-1">
                 <button
@@ -321,6 +354,7 @@ export default function Accounts() {
             </span>
             Agregar cuenta
           </button>
+          </div>
         </div>
       )}
 
@@ -346,8 +380,15 @@ export default function Accounts() {
                   type: editing.type,
                   icon_key: editing.icon_key,
                   initial_balance: editing.initial_balance.toFixed(2),
+                  currency: editing.currency,
                 }
-              : { name: '', type: 'cash', icon_key: 'cash', initial_balance: '0.00' }
+              : {
+                  name: '',
+                  type: 'cash',
+                  icon_key: 'cash',
+                  initial_balance: '0.00',
+                  currency: 'ARS',
+                }
           }
           onSubmit={editing !== null ? handleUpdate : handleCreate}
           onClose={closeForm}

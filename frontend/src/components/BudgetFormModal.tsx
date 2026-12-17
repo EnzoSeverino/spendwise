@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useCategories } from '../api/categories'
 import type { Budget, BudgetInput } from '../api/budgets'
 import { errorMessage } from '../lib/errors'
+import { currencyInputLabel, type CurrencyCode } from '../lib/format'
 import { monthLabel } from '../lib/months'
 import { DemoNotice } from './DemoNotice'
 import { Modal } from './Modal'
@@ -57,6 +58,9 @@ export function BudgetFormModal({
     budget?.category.id ?? expenseCategories[0]?.id ?? '',
   )
   const [limit, setLimit] = useState(budget !== null ? budget.limit_amount.toFixed(2) : '')
+  const [currency, setCurrency] = useState<CurrencyCode>(
+    (budget?.currency as CurrencyCode | undefined) ?? 'ARS',
+  )
   const [localError, setLocalError] = useState<string | null>(null)
 
   // The options may arrive after mount; keep the select's value and the payload
@@ -73,7 +77,7 @@ export function BudgetFormModal({
       return
     }
     setLocalError(null)
-    onSubmit({ category_id: effectiveCategoryId, month, limit_amount: limit })
+    onSubmit({ category_id: effectiveCategoryId, month, limit_amount: limit, currency })
   }
 
   return (
@@ -117,12 +121,41 @@ export function BudgetFormModal({
           </p>
         </div>
 
+        <fieldset>
+          <legend className="block text-sm font-medium text-slate-700">Moneda</legend>
+          <div className="mt-1.5 grid grid-cols-2 gap-2">
+            {(
+              [
+                { code: 'ARS', label: 'Pesos (ARS $)' },
+                { code: 'USD', label: 'Dólares (USD US$)' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.code}
+                type="button"
+                disabled={editing}
+                onClick={() => setCurrency(opt.code)}
+                aria-pressed={currency === opt.code}
+                className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                  currency === opt.code
+                    ? 'border-[#4648D4] bg-[#E1E0FF] text-[#2F2EBE]'
+                    : 'border-slate-200 bg-white text-[#464554] hover:border-[#4648D4]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
         <div>
           <label htmlFor="budget-limit" className="block text-sm font-medium text-slate-700">
             Límite
           </label>
           <div className="sw-field-group mt-1 flex items-center rounded-lg border border-[#C7C4D7]/50 bg-white focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
-            <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">ARS $</span>
+            <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">
+              {currencyInputLabel(currency)}
+            </span>
             <input
               id="budget-limit"
               type="number"

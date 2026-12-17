@@ -1,7 +1,7 @@
 import { Target } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useGoals } from '../api/goals'
-import { formatARS } from '../lib/format'
+import { currencyPrefix, formatMoney } from '../lib/format'
 import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 import { GoalIcon } from './GoalIcon'
 
@@ -105,9 +105,14 @@ export function GoalsSummaryPanel() {
 
               <p className="mt-2 text-xs tabular-nums text-[#464554]">
                 <strong className="text-[#171B26]">
-                  {hidden ? MASKED_AMOUNT : `$${formatARS(goal.current_amount)}`}
+                  {hidden
+                    ? `${currencyPrefix(goal.currency)} ${MASKED_AMOUNT}`
+                    : formatMoney(goal.current_amount, goal.currency)}
                 </strong>{' '}
-                / {hidden ? MASKED_AMOUNT : `$${formatARS(goal.target_amount)}`}
+                /{' '}
+                {hidden
+                  ? `${currencyPrefix(goal.currency)} ${MASKED_AMOUNT}`
+                  : formatMoney(goal.target_amount, goal.currency)}
               </p>
             </article>
           )

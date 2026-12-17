@@ -1,7 +1,7 @@
 import { AlertTriangle, Info, Sparkles, TrendingDown, TrendingUp } from 'lucide-react'
 import { type DashboardInsight, type InsightTone, useDashboardInsights } from '../api/dashboard'
 import { errorMessage } from '../lib/errors'
-import { formatARS } from '../lib/format'
+import { formatMoney, type CurrencyCode } from '../lib/format'
 import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 
 const TONE_STYLES: Record<
@@ -46,9 +46,15 @@ function InsightIcon({ insight }: { insight: DashboardInsight }) {
   return <Info className="h-4 w-4" aria-hidden="true" />
 }
 
-export function DashboardInsightsPanel({ month }: { month: string }) {
+export function DashboardInsightsPanel({
+  month,
+  currency = 'ARS',
+}: {
+  month: string
+  currency?: CurrencyCode
+}) {
   const { hidden } = usePrivacy()
-  const insights = useDashboardInsights(month)
+  const insights = useDashboardInsights(month, currency)
 
   if (insights.isLoading && insights.data === undefined) {
     return (
@@ -137,7 +143,7 @@ export function DashboardInsightsPanel({ month }: { month: string }) {
                     <span
                       className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${style.badge}`}
                     >
-                      {hidden ? MASKED_AMOUNT : formatARS(insight.amount)}
+                      {hidden ? MASKED_AMOUNT : formatMoney(insight.amount, currency)}
                     </span>
                   )}
                 </div>

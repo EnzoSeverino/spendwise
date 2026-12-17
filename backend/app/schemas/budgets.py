@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
+from app.schemas.account import CurrencyCode
 from app.services.dashboard import MONTH_PATTERN
 
 BudgetStatus = Literal["ok", "warning", "exceeded"]
@@ -21,6 +22,7 @@ class BudgetInput(BaseModel):
     category_id: UUID
     month: str = Field(pattern=MONTH_PATTERN)
     limit_amount: Decimal = Field(max_digits=12, decimal_places=2)
+    currency: CurrencyCode = "ARS"
 
 
 class BudgetCategoryRef(BaseModel):

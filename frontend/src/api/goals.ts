@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { CurrencyCode } from '../lib/format'
 import { apiFetch } from './client'
 
 export type GoalStatus = 'in_progress' | 'completed' | 'overdue'
@@ -42,6 +43,7 @@ export interface GoalInput {
   name: string
   target_amount: string
   current_amount: string
+  currency: CurrencyCode
   target_date: string | null
   icon_key: string
   color: string

@@ -1,6 +1,6 @@
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip, type TooltipContentProps } from 'recharts'
 import type { CategoryDistributionItem } from '../api/dashboard'
-import { formatARS } from '../lib/format'
+import { currencyPrefix, formatARS, type CurrencyCode } from '../lib/format'
 import { usePrefersReducedMotion } from '../lib/motion'
 import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 
@@ -13,14 +13,20 @@ function formatPercentage(percentage: number): string {
   return `${PERCENT_FORMATTER.format(percentage)}%`
 }
 
-function DonutTooltip({ active, payload, hidden }: TooltipContentProps & { hidden: boolean }) {
+function DonutTooltip({
+  active,
+  payload,
+  hidden,
+  currency,
+}: TooltipContentProps & { hidden: boolean; currency: CurrencyCode }) {
   if (!active || payload === undefined || payload.length === 0) return null
   const item = payload[0].payload as CategoryDistributionItem
+  const prefix = currencyPrefix(currency)
   return (
     <div className="sw-popover-in rounded-lg bg-[#2C303B] px-3 py-2 shadow-lg">
       <p className="text-[12px] font-semibold text-[#EEF0FF]">{item.name}</p>
       <p className="mt-1 text-[12px] tabular-nums text-[#C0C1FF]">
-        $ {hidden ? MASKED_AMOUNT : formatARS(item.amount)} ({formatPercentage(item.percentage)})
+        {prefix} {hidden ? MASKED_AMOUNT : formatARS(item.amount)} ({formatPercentage(item.percentage)})
       </p>
     </div>
   )
@@ -30,12 +36,18 @@ interface CategoryDonutChartProps {
   items: CategoryDistributionItem[]
   /** The month's expense total, centered in the ring. */
   total: number
+  currency?: CurrencyCode
 }
 
 /** Expense distribution donut (DESIGN.md §2.6): pure presentation, no fetching. */
-export function CategoryDonutChart({ items, total }: CategoryDonutChartProps) {
+export function CategoryDonutChart({
+  items,
+  total,
+  currency = 'ARS',
+}: CategoryDonutChartProps) {
   const { hidden } = usePrivacy()
   const reducedMotion = usePrefersReducedMotion()
+  const prefix = currencyPrefix(currency)
 
   return (
     <div>
@@ -66,13 +78,15 @@ export function CategoryDonutChart({ items, total }: CategoryDonutChartProps) {
                     <Cell key={item.category_id} fill={PALETTE[index % PALETTE.length]} />
                   ))}
                 </Pie>
-                <Tooltip content={(props) => <DonutTooltip {...props} hidden={hidden} />} />
+                <Tooltip
+                  content={(props) => <DonutTooltip {...props} hidden={hidden} currency={currency} />}
+                />
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
               <p className="text-[12px] text-[#464554]">Total</p>
               <p className="whitespace-nowrap font-display text-lg font-bold tabular-nums text-[#171B26]">
-                $ {hidden ? MASKED_AMOUNT : formatARS(total)}
+                {prefix} {hidden ? MASKED_AMOUNT : formatARS(total)}
               </p>
             </div>
           </div>

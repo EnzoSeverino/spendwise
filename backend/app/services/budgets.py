@@ -74,14 +74,14 @@ async def _spent_by_category(
     user_id: uuid.UUID,
     category_ids: list[uuid.UUID],
     month: str,
-) -> dict[uuid.UUID, Decimal]:
-    """One grouped sum per (user, month) over the budgeted categories (D3)."""
+) -> dict[tuple[uuid.UUID, str], Decimal]:
+    """One grouped sum per (user, month, currency) over the budgeted categories."""
     if not category_ids:
         return {}
     start = month_start(month)
     end = next_month_start(month)
     rows = await session.execute(
-        select(Transaction.category_id, func.sum(Transaction.amount))
+        select(Transaction.category_id, Transaction.currency, func.sum(Transaction.amount))
         .where(
             Transaction.user_id == user_id,
             Transaction.type == "expense",
@@ -89,9 +89,13 @@ async def _spent_by_category(
             Transaction.transaction_date >= start,
             Transaction.transaction_date < end,
         )
-        .group_by(Transaction.category_id)
+        .group_by(Transaction.category_id, Transaction.currency)
     )
-    return {category_id: total for category_id, total in rows}
+    return {
+        (category_id, currency): total
+        for category_id, currency, total in rows
+        if category_id is not None
+    }
 
 
 async def list_budgets(
@@ -117,7 +121,11 @@ async def list_budgets(
         session, user_id, [budget.category_id for budget, _ in pairs], month
     )
     items = [
-        _to_out(budget, category, spent_by_category.get(budget.category_id, ZERO))
+        _to_out(
+            budget,
+            category,
+            spent_by_category.get((budget.category_id, budget.currency), ZERO),
+        )
         for budget, category in pairs
     ]
     items.sort(key=lambda item: (-item.percentage, item.category.name.lower()))
@@ -131,7 +139,9 @@ async def budget_out(
     spent_by_category = await _spent_by_category(
         session, user_id, [budget.category_id], join_month(budget.year, budget.month)
     )
-    return _to_out(budget, category, spent_by_category.get(budget.category_id, ZERO))
+    return _to_out(
+        budget, category, spent_by_category.get((budget.category_id, budget.currency), ZERO)
+    )
 
 
 async def copy_previous_budgets(
@@ -195,7 +205,11 @@ async def copy_previous_budgets(
         session, user_id, [budget.category_id for budget, _ in to_create], month
     )
     created_outs = [
-        _to_out(budget, category, spent_by_category.get(budget.category_id, ZERO))
+        _to_out(
+            budget,
+            category,
+            spent_by_category.get((budget.category_id, budget.currency), ZERO),
+        )
         for budget, category in to_create
     ]
     created_outs.sort(key=lambda item: (-item.percentage, item.category.name.lower()))

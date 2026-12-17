@@ -4,16 +4,17 @@ import { useTransactions } from '../api/transactions'
 import { errorMessage } from '../lib/errors'
 import { AccountBadge } from './AccountBadge'
 import { CategoryIcon } from './CategoryIcon'
-import { formatARS, formatTransactionDate } from '../lib/format'
+import { currencyPrefix, formatARS, formatTransactionDate, type CurrencyCode } from '../lib/format'
 import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 
 interface LatestTransactionsProps {
   /** Calendar month as `YYYY-MM`. */
   month: string
+  currency?: CurrencyCode
 }
 
 /** DESIGN.md §5.6 compact list variant of `TransactionRow` (top 5 of the month). */
-export function LatestTransactions({ month }: LatestTransactionsProps) {
+export function LatestTransactions({ month, currency = 'ARS' }: LatestTransactionsProps) {
   const { hidden } = usePrivacy()
   const transactions = useTransactions({
     page: 1,
@@ -21,6 +22,7 @@ export function LatestTransactions({ month }: LatestTransactionsProps) {
     type: 'all',
     category_id: null,
     account_id: null,
+    currency,
     month,
     page_size: 5,
   })
@@ -144,10 +146,10 @@ export function LatestTransactions({ month }: LatestTransactionsProps) {
                   }`}
                 >
                   {hidden
-                    ? `$ ${MASKED_AMOUNT}`
+                    ? `${currencyPrefix(transaction.currency)} ${MASKED_AMOUNT}`
                     : transaction.type === 'transfer'
-                      ? `$ ${formatARS(transaction.amount)}`
-                      : `${transaction.type === 'income' ? '+' : '-'} $ ${formatARS(transaction.amount)}`}
+                      ? `${currencyPrefix(transaction.currency)} ${formatARS(transaction.amount)}`
+                      : `${transaction.type === 'income' ? '+' : '-'} ${currencyPrefix(transaction.currency)} ${formatARS(transaction.amount)}`}
                 </p>
               </div>
             </div>

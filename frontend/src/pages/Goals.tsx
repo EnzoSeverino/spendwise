@@ -17,7 +17,7 @@ import { GoalFormModal } from '../components/GoalFormModal'
 import { GoalIcon } from '../components/GoalIcon'
 import { Modal } from '../components/Modal'
 import { errorMessage } from '../lib/errors'
-import { formatARS } from '../lib/format'
+import { currencyPrefix, formatMoney } from '../lib/format'
 import { formatGoalDate } from '../lib/goals'
 import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 
@@ -62,7 +62,8 @@ export default function Goals() {
     kind: GoalContributionKind
   } | null>(null)
 
-  const displayMoney = (value: number) => (hidden ? MASKED_AMOUNT : `$${formatARS(value)}`)
+  const displayMoney = (value: number, currency: string = 'ARS') =>
+    hidden ? `${currencyPrefix(currency)} ${MASKED_AMOUNT}` : formatMoney(value, currency)
 
   const closeForm = () => {
     setCreating(false)
@@ -97,11 +98,17 @@ export default function Goals() {
     return true
   })
 
-  const totalSaved = allGoals.reduce((sum, goal) => sum + goal.current_amount, 0)
-  const totalTarget = allGoals.reduce((sum, goal) => sum + goal.target_amount, 0)
+  const arsGoals = allGoals.filter((goal) => goal.currency !== 'USD')
+  const usdGoals = allGoals.filter((goal) => goal.currency === 'USD')
+  const totalSavedArs = arsGoals.reduce((sum, goal) => sum + goal.current_amount, 0)
+  const totalTargetArs = arsGoals.reduce((sum, goal) => sum + goal.target_amount, 0)
+  const totalSavedUsd = usdGoals.reduce((sum, goal) => sum + goal.current_amount, 0)
+  const totalTargetUsd = usdGoals.reduce((sum, goal) => sum + goal.target_amount, 0)
   const completedCount = allGoals.filter((goal) => goal.status === 'completed').length
+  const baseSaved = arsGoals.length > 0 ? totalSavedArs : totalSavedUsd
+  const baseTarget = arsGoals.length > 0 ? totalTargetArs : totalTargetUsd
   const globalPct =
-    totalTarget > 0 ? Math.min(100, Math.round((totalSaved / totalTarget) * 1000) / 10) : 0
+    baseTarget > 0 ? Math.min(100, Math.round((baseSaved / baseTarget) * 1000) / 10) : 0
 
   const activeContributingGoal =
     contributing !== null
@@ -205,16 +212,30 @@ export default function Goals() {
                 Total ahorrado
               </p>
               <p className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-[#006C49]">
-                {displayMoney(totalSaved)}
+                {arsGoals.length > 0
+                  ? displayMoney(totalSavedArs, 'ARS')
+                  : displayMoney(totalSavedUsd, 'USD')}
               </p>
+              {arsGoals.length > 0 && usdGoals.length > 0 && (
+                <p className="mt-1 text-xs font-semibold tabular-nums text-[#006C49]">
+                  + {displayMoney(totalSavedUsd, 'USD')}
+                </p>
+              )}
             </div>
             <div className="rounded-xl border border-[#C7C4D7]/40 bg-white p-5 shadow-sm">
               <p className="text-xs font-medium uppercase tracking-wide text-[#767586]">
                 Objetivo acumulado
               </p>
               <p className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-[#171B26]">
-                {displayMoney(totalTarget)}
+                {arsGoals.length > 0
+                  ? displayMoney(totalTargetArs, 'ARS')
+                  : displayMoney(totalTargetUsd, 'USD')}
               </p>
+              {arsGoals.length > 0 && usdGoals.length > 0 && (
+                <p className="mt-1 text-xs font-semibold tabular-nums text-[#464554]">
+                  + {displayMoney(totalTargetUsd, 'USD')}
+                </p>
+              )}
             </div>
             <div className="rounded-xl border border-[#C7C4D7]/40 bg-white p-5 shadow-sm">
               <p className="text-xs font-medium uppercase tracking-wide text-[#767586]">
@@ -335,10 +356,10 @@ export default function Goals() {
                       <div className="mt-4">
                         <div className="flex items-baseline justify-between gap-2 text-sm">
                           <span className="font-semibold tabular-nums text-[#171B26]">
-                            {displayMoney(goal.current_amount)}
+                            {displayMoney(goal.current_amount, goal.currency)}
                           </span>
                           <span className="text-xs tabular-nums text-[#464554]">
-                            de {displayMoney(goal.target_amount)}
+                            de {displayMoney(goal.target_amount, goal.currency)}
                           </span>
                         </div>
                         <div
@@ -363,7 +384,7 @@ export default function Goals() {
                           </span>
                           {goal.remaining_amount > 0 ? (
                             <span className="tabular-nums">
-                              Faltan {displayMoney(goal.remaining_amount)}
+                              Faltan {displayMoney(goal.remaining_amount, goal.currency)}
                             </span>
                           ) : (
                             <span className="font-medium text-[#006C49]">Objetivo alcanzado</span>
@@ -383,7 +404,7 @@ export default function Goals() {
                             <p>
                               Sugerido:{' '}
                               <strong className="tabular-nums text-[#171B26]">
-                                {displayMoney(goal.monthly_suggested)}/mes
+                                {displayMoney(goal.monthly_suggested, goal.currency)}/mes
                               </strong>
                             </p>
                           )}

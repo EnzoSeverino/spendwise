@@ -42,5 +42,6 @@ async def seed_starter_data(
                 type=seed.type,
                 icon_key=seed.icon_key,
                 initial_balance=seed.initial_balance,
+                currency=seed.currency,
             )
         )

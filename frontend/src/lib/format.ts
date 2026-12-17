@@ -1,3 +1,5 @@
+export type CurrencyCode = 'ARS' | 'USD'
+
 const ARS_INT_FORMATTER = new Intl.NumberFormat('es-AR', {
   minimumFractionDigits: 0,
   maximumFractionDigits: 0,
@@ -48,15 +50,33 @@ export function formatVariation(value: number): string {
   return `${sign}${magnitude}`
 }
 
-/** Compact ARS tick label for chart axes (DESIGN.md §3.3: `$350k`, `$1,4M`). */
-export function formatCompactARS(value: number): string {
+export function currencyPrefix(currency?: string): string {
+  return currency === 'USD' ? 'US$' : '$'
+}
+
+export function currencyInputLabel(currency?: string): string {
+  return currency === 'USD' ? 'USD US$' : 'ARS $'
+}
+
+export function formatMoney(amount: number | string, currency: string = 'ARS'): string {
+  return `${currencyPrefix(currency)} ${formatARS(amount)}`
+}
+
+/** Compact ARS/USD tick label for chart axes (DESIGN.md §3.3: `$350k`, `US$ 1,4M`). */
+export function formatCompactMoney(value: number, currency: string = 'ARS'): string {
   const sign = value < 0 ? '-' : ''
+  const prefix = currency === 'USD' ? 'US$' : '$'
   const magnitude = Math.abs(value)
   if (magnitude >= 1_000_000) {
-    return `${sign}$${ONE_DECIMAL_FORMATTER.format(magnitude / 1_000_000)}M`
+    return `${sign}${prefix}${ONE_DECIMAL_FORMATTER.format(magnitude / 1_000_000)}M`
   }
   if (magnitude >= 1_000) {
-    return `${sign}$${Math.round(magnitude / 1_000)}k`
+    return `${sign}${prefix}${Math.round(magnitude / 1_000)}k`
   }
-  return `${sign}$${Math.round(magnitude)}`
+  return `${sign}${prefix}${Math.round(magnitude)}`
+}
+
+/** Compact ARS tick label for chart axes (DESIGN.md §3.3: `$350k`, `$1,4M`). */
+export function formatCompactARS(value: number): string {
+  return formatCompactMoney(value, 'ARS')
 }

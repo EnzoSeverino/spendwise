@@ -18,6 +18,7 @@ from app.routers import (
     dashboard,
     goals,
     health,
+    rates,
     recurring,
     transactions,
 )
@@ -100,5 +101,6 @@ def create_app() -> FastAPI:
     app.include_router(budgets.router)
     app.include_router(dashboard.router)
     app.include_router(goals.router)
+    app.include_router(rates.router)
     app.include_router(recurring.router)
     return app

@@ -9,7 +9,7 @@ import {
   type TooltipContentProps,
 } from 'recharts'
 import type { EvolutionPoint } from '../api/dashboard'
-import { formatARS, formatCompactARS } from '../lib/format'
+import { currencyPrefix, formatARS, formatCompactMoney, type CurrencyCode } from '../lib/format'
 import { monthLabel } from '../lib/months'
 import { usePrefersReducedMotion } from '../lib/motion'
 import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
@@ -29,21 +29,31 @@ function shortMonth(month: string): string {
   return label.replace(/\./g, '').replace(/^\w/, (letter) => letter.toUpperCase())
 }
 
-function EvolutionTooltip({ active, payload, hidden }: TooltipContentProps & { hidden: boolean }) {
+function EvolutionTooltip({
+  active,
+  payload,
+  hidden,
+  currency,
+}: TooltipContentProps & { hidden: boolean; currency: CurrencyCode }) {
   if (!active || payload === undefined || payload.length === 0) return null
   const point = payload[0].payload as ChartPoint
+  const prefix = currencyPrefix(currency)
   return (
     <div className="sw-popover-in rounded-lg bg-[#2C303B] px-3.5 py-2.5 shadow-lg">
       <p className="text-[12px] font-semibold text-[#C0C1FF]">{point.title}</p>
       <p className="mt-1.5 flex items-center gap-1.5 text-[12px] tabular-nums text-[#EEF0FF]">
         <span className="h-2 w-2 rounded-full bg-[#4EDEA3]" />
         Ingresos
-        <span className="ml-4 font-semibold">$ {hidden ? MASKED_AMOUNT : formatARS(point.income)}</span>
+        <span className="ml-4 font-semibold">
+          {prefix} {hidden ? MASKED_AMOUNT : formatARS(point.income)}
+        </span>
       </p>
       <p className="mt-1 flex items-center gap-1.5 text-[12px] tabular-nums text-[#EEF0FF]">
         <span className="h-2 w-2 rounded-full bg-[#C0C1FF]" />
         Gastos
-        <span className="ml-4 font-semibold">$ {hidden ? MASKED_AMOUNT : formatARS(point.expense)}</span>
+        <span className="ml-4 font-semibold">
+          {prefix} {hidden ? MASKED_AMOUNT : formatARS(point.expense)}
+        </span>
       </p>
     </div>
   )
@@ -51,10 +61,14 @@ function EvolutionTooltip({ active, payload, hidden }: TooltipContentProps & { h
 
 interface MonthlyEvolutionChartProps {
   series: EvolutionPoint[]
+  currency?: CurrencyCode
 }
 
 /** Income-vs-expense area chart (DESIGN.md §2.6): pure presentation, no fetching. */
-export function MonthlyEvolutionChart({ series }: MonthlyEvolutionChartProps) {
+export function MonthlyEvolutionChart({
+  series,
+  currency = 'ARS',
+}: MonthlyEvolutionChartProps) {
   const { hidden } = usePrivacy()
   const reducedMotion = usePrefersReducedMotion()
   const data: ChartPoint[] = series.map((point) => ({
@@ -100,12 +114,16 @@ export function MonthlyEvolutionChart({ series }: MonthlyEvolutionChartProps) {
               axisLine={false}
               tickLine={false}
               tick={{ fontSize: 12, fill: '#464554', style: { fontVariantNumeric: 'tabular-nums' } }}
-              tickFormatter={(value: number) => (hidden ? MASKED_AMOUNT : formatCompactARS(value))}
+              tickFormatter={(value: number) =>
+                hidden ? MASKED_AMOUNT : formatCompactMoney(value, currency)
+              }
               domain={[0, 'auto']}
-              width={48}
+              width={54}
             />
             <Tooltip
-              content={(props) => <EvolutionTooltip {...props} hidden={hidden} />}
+              content={(props) => (
+                <EvolutionTooltip {...props} hidden={hidden} currency={currency} />
+              )}
               cursor={{ stroke: '#C7C4D7', strokeDasharray: '3 3' }}
             />
             <Area

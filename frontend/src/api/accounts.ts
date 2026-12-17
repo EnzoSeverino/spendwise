@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { CurrencyCode } from '../lib/format'
 import { apiFetch } from './client'
 
 export type AccountType = 'cash' | 'bank' | 'wallet' | 'card'
@@ -11,7 +12,7 @@ interface AccountPayload {
   icon_key: string
   initial_balance: string
   current_balance: string
-  currency: string
+  currency: CurrencyCode
   is_active: boolean
 }
 
@@ -22,7 +23,7 @@ export interface Account {
   icon_key: string
   initial_balance: number
   current_balance: number
-  currency: string
+  currency: CurrencyCode
   is_active: boolean
 }
 
@@ -32,6 +33,7 @@ export interface AccountInput {
   icon_key: string
   /** Raw decimal string exactly as the user typed it (the API wants strings). */
   initial_balance: string
+  currency: CurrencyCode
 }
 
 function toAccount(payload: AccountPayload): Account {

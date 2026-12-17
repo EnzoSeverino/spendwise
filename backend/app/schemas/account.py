@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_valid
 from app.core.catalogs import ACCOUNT_ICON_KEYS
 
 AccountType = Literal["cash", "bank", "wallet", "card"]
+CurrencyCode = Literal["ARS", "USD"]
 
 
 def _icon_key_in_catalog(value: str) -> str:
@@ -16,12 +17,13 @@ def _icon_key_in_catalog(value: str) -> str:
 
 
 class AccountIn(BaseModel):
-    """Creation payload: name, validated identity, and a non-negative ARS balance."""
+    """Creation payload: name, validated identity, currency, and non-negative balance."""
 
     name: str = Field(min_length=1, max_length=100)
     type: AccountType
     icon_key: str
     initial_balance: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    currency: CurrencyCode = "ARS"
 
     @field_validator("name", mode="before")
     @classmethod

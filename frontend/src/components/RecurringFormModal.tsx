@@ -8,6 +8,7 @@ import type {
   RecurringType,
 } from '../api/recurring'
 import { errorMessage } from '../lib/errors'
+import { currencyInputLabel } from '../lib/format'
 import { todayLocalIso } from '../lib/goals'
 import { FREQUENCY_OPTIONS } from '../lib/recurring'
 import { DemoNotice } from './DemoNotice'
@@ -159,7 +160,9 @@ export function RecurringFormModal({
               Monto
             </label>
             <div className="sw-field-group mt-1 flex items-center rounded-lg border border-[#C7C4D7]/50 bg-white focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
-              <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">ARS $</span>
+              <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">
+                {currencyInputLabel(selectedAccount?.currency)}
+              </span>
               <input
                 id="rec-amount"
                 type="number"
@@ -230,7 +233,7 @@ export function RecurringFormModal({
               >
                 {activeAccounts.map((account) => (
                   <option key={account.id} value={account.id}>
-                    {account.name}
+                    {account.name} ({account.currency})
                   </option>
                 ))}
               </select>

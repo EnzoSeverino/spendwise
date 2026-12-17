@@ -28,6 +28,7 @@ from app.core.errors import (
     transaction_not_found,
     transaction_type_mismatch,
     transfer_category_forbidden,
+    transfer_currency_mismatch,
     transfer_destination_required,
     transfer_same_account,
 )
@@ -36,6 +37,7 @@ from app.models.account import Account
 from app.models.category import Category
 from app.models.transaction import Transaction
 from app.models.user import User
+from app.schemas.account import CurrencyCode
 from app.schemas.transaction import (
     AccountRef,
     CategoryRef,
@@ -95,6 +97,8 @@ async def _resolve_references(
             raise account_not_found()
         if not account.is_active or not dest_account.is_active:
             raise transaction_account_inactive()
+        if account.currency != dest_account.currency:
+            raise transfer_currency_mismatch()
         return account, None, dest_account
 
     if destination_account_id is not None:
@@ -195,6 +199,7 @@ def _build_transaction_filters(
     date_from: date | None,
     date_to: date | None,
     search: str | None,
+    currency: CurrencyCode | None = None,
 ) -> list[object]:
     # D5: month XOR date range keeps the date semantics unambiguous.
     if month is not None and (date_from is not None or date_to is not None):
@@ -207,6 +212,8 @@ def _build_transaction_filters(
         filters.append(Transaction.type == movement_type)
     if category_id is not None:
         filters.append(Transaction.category_id == category_id)
+    if currency is not None:
+        filters.append(Transaction.currency == currency)
     if account_id is not None:
         filters.append(
             (Transaction.account_id == account_id)
@@ -235,6 +242,7 @@ async def list_transactions(
     movement_type: TransactionType | None = Query(default=None, alias="type"),
     category_id: uuid.UUID | None = None,
     account_id: uuid.UUID | None = None,
+    currency: CurrencyCode | None = None,
     month: str | None = Query(default=None, pattern=MONTH_PATTERN),
     date_from: date | None = None,
     date_to: date | None = None,
@@ -249,6 +257,7 @@ async def list_transactions(
         date_from=date_from,
         date_to=date_to,
         search=search,
+        currency=currency,
     )
 
     DestinationAccount = aliased(Account)
@@ -282,6 +291,7 @@ async def export_transactions(
     movement_type: TransactionType | None = Query(default=None, alias="type"),
     category_id: uuid.UUID | None = None,
     account_id: uuid.UUID | None = None,
+    currency: CurrencyCode | None = None,
     month: str | None = Query(default=None, pattern=MONTH_PATTERN),
     date_from: date | None = None,
     date_to: date | None = None,
@@ -296,6 +306,7 @@ async def export_transactions(
         date_from=date_from,
         date_to=date_to,
         search=search,
+        currency=currency,
     )
     DestinationAccount = aliased(Account)
     result = await session.execute(
@@ -380,6 +391,7 @@ async def create_transaction(
                 destination_account_id=None,
                 type=payload.type,
                 amount=cuota_amount,
+                currency=account.currency,
                 transaction_date=_add_months(payload.transaction_date, idx),
                 description=payload.description,
                 installment_group_id=group_id,
@@ -399,6 +411,7 @@ async def create_transaction(
         destination_account_id=dest_account.id if dest_account is not None else None,
         type=payload.type,
         amount=payload.amount,
+        currency=account.currency,
         transaction_date=payload.transaction_date,
         description=payload.description,
     )
@@ -428,6 +441,7 @@ async def update_transaction(
     )
     transaction.type = payload.type
     transaction.amount = payload.amount
+    transaction.currency = account.currency
     transaction.transaction_date = payload.transaction_date
     transaction.account_id = account.id
     transaction.category_id = category.id if category is not None else None

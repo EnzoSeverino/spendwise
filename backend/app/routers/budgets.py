@@ -107,6 +107,7 @@ async def create_budget(
         year=year,
         month=month_number,
         limit_amount=payload.limit_amount,
+        currency=payload.currency,
     )
     session.add(budget)
     try:

@@ -95,7 +95,7 @@ async def _seed_demo_transactions(session: AsyncSession, user: User) -> None:
     """Insert ``DEMO_TRANSACTIONS``, resolving names to ids in this same
     transaction (design D9); no randomness, a reproducible catalog."""
     accounts = {
-        account.name: account.id
+        account.name: (account.id, account.currency)
         for account in await session.scalars(select(Account).where(Account.user_id == user.id))
     }
     categories = {
@@ -106,13 +106,15 @@ async def _seed_demo_transactions(session: AsyncSession, user: User) -> None:
     }
     today = _argentina_today()
     for seed in DEMO_TRANSACTIONS:
+        account_id, account_currency = accounts[seed.account]
         session.add(
             Transaction(
                 user_id=user.id,
-                account_id=accounts[seed.account],
+                account_id=account_id,
                 category_id=categories[seed.category],
                 type=seed.type,
                 amount=Decimal(seed.amount),
+                currency=account_currency,
                 transaction_date=_seed_date(today, seed.months_ago, seed.day),
                 description=seed.description,
             )

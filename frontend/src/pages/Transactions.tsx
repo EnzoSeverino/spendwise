@@ -23,7 +23,13 @@ import { DemoNotice } from '../components/DemoNotice'
 import { EntityLogo } from '../components/EntityLogo'
 import { Modal } from '../components/Modal'
 import { errorMessage } from '../lib/errors'
-import { formatARS, formatTransactionDate } from '../lib/format'
+import {
+  currencyInputLabel,
+  currencyPrefix,
+  formatARS,
+  formatTransactionDate,
+  type CurrencyCode,
+} from '../lib/format'
 import { monthOptions } from '../lib/months'
 import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 
@@ -60,6 +66,7 @@ const INITIAL_FILTERS: TransactionFilters = {
   type: 'all',
   category_id: null,
   account_id: null,
+  currency: null,
   month: null,
 }
 
@@ -85,6 +92,7 @@ interface FormAccountOption {
   id: string
   name: string
   icon_key: string
+  currency: CurrencyCode
   isArchived?: boolean
 }
 
@@ -140,13 +148,17 @@ function TransactionForm({
   const effectiveAccountId = accounts.some((account) => account.id === accountId)
     ? accountId
     : (accounts[0]?.id ?? '')
-  const effectiveDestinationAccountId = accounts.some(
+  const selectedAccount = accounts.find((account) => account.id === effectiveAccountId)
+  const accountCurrency: CurrencyCode = selectedAccount?.currency ?? 'ARS'
+  const destinationOptions = accounts.filter(
+    (account) => account.id !== effectiveAccountId && account.currency === accountCurrency,
+  )
+  const effectiveDestinationAccountId = destinationOptions.some(
     (account) => account.id === destinationAccountId,
   )
     ? destinationAccountId
-    : (accounts.find((account) => account.id !== effectiveAccountId)?.id ?? '')
-  const selectedAccount = accounts.find((account) => account.id === effectiveAccountId)
-  const selectedDestinationAccount = accounts.find(
+    : (destinationOptions[0]?.id ?? '')
+  const selectedDestinationAccount = destinationOptions.find(
     (account) => account.id === effectiveDestinationAccountId,
   )
 
@@ -166,8 +178,10 @@ function TransactionForm({
     // D11: the demo submit path is a no-op — not even Enter can fire a request.
     if (isDemo) return
     if (isTransfer) {
-      if (accounts.length < 2) {
-        setLocalError('Necesitás al menos dos cuentas activas para registrar una transferencia')
+      if (destinationOptions.length === 0) {
+        setLocalError(
+          `Necesitás otra cuenta activa en ${accountCurrency} para transferir entre la misma moneda`,
+        )
         return
       }
       if (!effectiveAccountId || !effectiveDestinationAccountId) {
@@ -284,11 +298,18 @@ function TransactionForm({
             >
               {accounts.map((account) => (
                 <option key={account.id} value={account.id}>
-                  {account.isArchived ? `${account.name} (archivada)` : account.name}
+                  {account.isArchived
+                    ? `${account.name} (${account.currency} · archivada)`
+                    : `${account.name} (${account.currency})`}
                 </option>
               ))}
             </select>
           </div>
+          <p className="mt-1 text-[11px] text-[#767586]">
+            Moneda del movimiento:{' '}
+            <strong className="font-semibold text-[#464554]">{accountCurrency}</strong> (según la
+            cuenta elegida)
+          </p>
         </div>
 
         {isTransfer && (
@@ -299,9 +320,10 @@ function TransactionForm({
             >
               Cuenta destino
             </label>
-            {accounts.length < 2 ? (
+            {destinationOptions.length === 0 ? (
               <p className="mt-1 rounded-lg border border-[#C7C4D7]/50 bg-[#F2F3FF]/60 px-3 py-2 text-xs text-[#464554]">
-                Necesitás al menos dos cuentas activas para registrar una transferencia.
+                Necesitás al menos dos cuentas activas en {accountCurrency} para registrar una
+                transferencia.
               </p>
             ) : (
               <div className="sw-field-group mt-1 flex items-center gap-2 rounded-lg border border-[#C7C4D7]/50 bg-white pr-3 focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
@@ -315,9 +337,11 @@ function TransactionForm({
                   onChange={(event) => setDestinationAccountId(event.target.value)}
                   className="sw-inner-input w-full border-0 bg-transparent py-3 md:py-2 text-[14px] text-[#171B26] focus:outline-none"
                 >
-                  {accounts.map((account) => (
+                  {destinationOptions.map((account) => (
                     <option key={account.id} value={account.id}>
-                      {account.isArchived ? `${account.name} (archivada)` : account.name}
+                      {account.isArchived
+                        ? `${account.name} (${account.currency} · archivada)`
+                        : `${account.name} (${account.currency})`}
                     </option>
                   ))}
                 </select>
@@ -331,7 +355,9 @@ function TransactionForm({
             Monto
           </label>
           <div className="sw-field-group mt-1 flex items-center rounded-lg border border-[#C7C4D7]/50 bg-white focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
-            <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">ARS $</span>
+            <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">
+              {currencyInputLabel(accountCurrency)}
+            </span>
             <input
               id="transaction-amount"
               type="number"
@@ -583,13 +609,17 @@ export default function Transactions() {
   const formAccounts = useMemo<FormAccountOption[]>(() => {
     const result: FormAccountOption[] = [...(accounts ?? [])]
     if (editing !== null && !result.some((account) => account.id === editing.account.id)) {
-      result.push({ ...editing.account, isArchived: true })
+      result.push({ ...editing.account, currency: editing.currency as CurrencyCode, isArchived: true })
     }
     if (
       editing?.destination_account != null &&
       !result.some((account) => account.id === editing.destination_account?.id)
     ) {
-      result.push({ ...editing.destination_account, isArchived: true })
+      result.push({
+        ...editing.destination_account,
+        currency: editing.currency as CurrencyCode,
+        isArchived: true,
+      })
     }
     return result
   }, [accounts, editing])
@@ -612,6 +642,7 @@ export default function Transactions() {
     filters.type !== 'all' ||
     filters.category_id !== null ||
     filters.account_id !== null ||
+    filters.currency !== null ||
     filters.month !== null
 
   return (
@@ -715,7 +746,7 @@ export default function Transactions() {
       {page !== undefined && (
         <>
           {/* Filter bar (§5.7/§7.2): search full width, selects in a 2-col grid below md. */}
-          <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-5 md:gap-3">
+          <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-6 md:gap-3">
             <input
               type="search"
               value={searchInput}
@@ -764,7 +795,7 @@ export default function Transactions() {
               <option value="">Cuenta: Todas</option>
               {(accounts ?? []).map((account) => (
                 <option key={account.id} value={account.id}>
-                  {account.name}
+                  {account.name} ({account.currency})
                 </option>
               ))}
             </select>
@@ -782,6 +813,20 @@ export default function Transactions() {
                   {month.label}
                 </option>
               ))}
+            </select>
+            <select
+              aria-label="Moneda"
+              value={filters.currency ?? ''}
+              onChange={(event) =>
+                setFilter({
+                  currency: event.target.value === '' ? null : (event.target.value as CurrencyCode),
+                })
+              }
+              className={SELECT_CLASSES}
+            >
+              <option value="">Moneda: Todas</option>
+              <option value="ARS">ARS ($)</option>
+              <option value="USD">USD (US$)</option>
             </select>
           </div>
 
@@ -933,10 +978,10 @@ export default function Transactions() {
                         }`}
                       >
                         {hidden
-                          ? `$ ${MASKED_AMOUNT}`
+                          ? `${currencyPrefix(transaction.currency)} ${MASKED_AMOUNT}`
                           : transaction.type === 'transfer'
-                            ? `$ ${formatARS(transaction.amount)}`
-                            : `${transaction.type === 'income' ? '+' : '-'} $ ${formatARS(transaction.amount)}`}
+                            ? `${currencyPrefix(transaction.currency)} ${formatARS(transaction.amount)}`
+                            : `${transaction.type === 'income' ? '+' : '-'} ${currencyPrefix(transaction.currency)} ${formatARS(transaction.amount)}`}
                       </td>
                       <td className="px-5 py-3">
                         <div className="flex justify-end gap-1">
@@ -1039,10 +1084,10 @@ export default function Transactions() {
                         }`}
                       >
                         {hidden
-                          ? `$ ${MASKED_AMOUNT}`
+                          ? `${currencyPrefix(transaction.currency)} ${MASKED_AMOUNT}`
                           : transaction.type === 'transfer'
-                            ? `$ ${formatARS(transaction.amount)}`
-                            : `${transaction.type === 'income' ? '+' : '-'} $ ${formatARS(transaction.amount)}`}
+                            ? `${currencyPrefix(transaction.currency)} ${formatARS(transaction.amount)}`
+                            : `${transaction.type === 'income' ? '+' : '-'} ${currencyPrefix(transaction.currency)} ${formatARS(transaction.amount)}`}
                       </p>
                       <div className="flex gap-1">
                         <button

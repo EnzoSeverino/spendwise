@@ -317,6 +317,30 @@ def recurring_inactive() -> AppError:
     )
 
 
+def account_currency_immutable() -> AppError:
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "ACCOUNT_CURRENCY_IMMUTABLE",
+        "No podés cambiar la moneda de una cuenta que ya tiene movimientos",
+    )
+
+
+def transfer_currency_mismatch() -> AppError:
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "TRANSFER_CURRENCY_MISMATCH",
+        "Las cuentas origen y destino deben tener la misma moneda",
+    )
+
+
+def rates_unavailable() -> AppError:
+    return AppError(
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        "RATES_UNAVAILABLE",
+        "No pudimos obtener la cotización del dólar en este momento",
+    )
+
+
 def error_envelope(code: str, message: str) -> dict[str, str]:
     return {"code": code, "message": message}
 
@@ -360,6 +384,7 @@ def register_error_handlers(app: FastAPI) -> None:
 
 __all__: list[str] = [
     "AppError",
+    "account_currency_immutable",
     "account_name_taken",
     "account_not_found",
     "budget_already_exists",
@@ -384,6 +409,7 @@ __all__: list[str] = [
     "installments_expense_only",
     "invalid_credentials",
     "invalid_current_password",
+    "rates_unavailable",
     "recurring_end_date_invalid",
     "recurring_inactive",
     "recurring_not_found",
@@ -395,6 +421,7 @@ __all__: list[str] = [
     "transaction_not_found",
     "transaction_type_mismatch",
     "transfer_category_forbidden",
+    "transfer_currency_mismatch",
     "transfer_destination_required",
     "transfer_same_account",
     "unauthorized",

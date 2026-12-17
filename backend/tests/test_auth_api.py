@@ -295,6 +295,7 @@ async def test_demo_seeds_the_representative_accounts_and_stays_idempotent(
 
     accounts, categories, budgets = await counts()
     assert [(n, t, i, b) for n, t, i, b in accounts] == [
+        ("Ahorro USD", "bank", "brubank", Decimal("1250.00")),
         ("Banco Galicia", "bank", "galicia", Decimal("1075300.00")),
         ("Efectivo", "cash", "cash", Decimal("85000.00")),
         ("Mercado Pago", "wallet", "mercado_pago", Decimal("412500.00")),
@@ -308,7 +309,7 @@ async def test_demo_seeds_the_representative_accounts_and_stays_idempotent(
     assert second.json()["user"]["id"] == user_id
 
     accounts, categories, budgets = await counts()
-    assert len(accounts) == 3
+    assert len(accounts) == 4
     assert categories == 11
     assert budgets == 3
 

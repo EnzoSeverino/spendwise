@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
 from app.core.catalogs import GOAL_ICON_KEYS, HEX_COLOR_PATTERN
+from app.schemas.account import CurrencyCode
 
 GoalStatus = Literal["in_progress", "completed", "overdue"]
 GoalContributionKind = Literal["deposit", "withdraw"]
@@ -19,6 +20,7 @@ class GoalInput(BaseModel):
     name: str
     target_amount: Decimal = Field(max_digits=12, decimal_places=2)
     current_amount: Decimal = Field(default=Decimal("0.00"), max_digits=12, decimal_places=2)
+    currency: CurrencyCode = "ARS"
     target_date: date | None = None
     icon_key: str = "piggy-bank"
     color: str = Field(default="#4648D4", pattern=HEX_COLOR_PATTERN)
