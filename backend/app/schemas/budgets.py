@@ -49,3 +49,14 @@ class BudgetOut(BaseModel):
     def serialize_amounts(self, value: Decimal) -> str:
         # D2: JSON amounts are two-decimal strings, never JSON floats.
         return f"{value:.2f}"
+
+
+class BudgetCopyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    month: str = Field(pattern=MONTH_PATTERN)
+
+
+class BudgetCopyOut(BaseModel):
+    created: list[BudgetOut]
+    skipped: int

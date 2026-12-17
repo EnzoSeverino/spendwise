@@ -38,6 +38,16 @@ export interface BudgetInput {
   limit_amount: string
 }
 
+export interface BudgetCopyResult {
+  created: Budget[]
+  skipped: number
+}
+
+interface BudgetCopyPayload {
+  created: BudgetPayload[]
+  skipped: number
+}
+
 function toBudget(payload: BudgetPayload): Budget {
   // Same keys as the JSON: only the amounts convert (the `toTransaction` precedent).
   return {
@@ -90,6 +100,23 @@ export function useDeleteBudget() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => apiFetch<void>(`/budgets/${id}`, { method: 'DELETE' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: BUDGETS_KEY }),
+  })
+}
+
+export function useCopyPreviousBudgets() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (month: string): Promise<BudgetCopyResult> => {
+      const payload = await apiFetch<BudgetCopyPayload>('/budgets/copy-previous', {
+        method: 'POST',
+        body: JSON.stringify({ month }),
+      })
+      return {
+        created: payload.created.map(toBudget),
+        skipped: payload.skipped,
+      }
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: BUDGETS_KEY }),
   })
 }

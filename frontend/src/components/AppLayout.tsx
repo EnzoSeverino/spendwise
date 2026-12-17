@@ -1,4 +1,6 @@
 import {
+  Eye,
+  EyeOff,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -11,7 +13,9 @@ import {
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/store'
+import { usePrivacy } from '../lib/privacy'
 import { BrandLogo } from './BrandLogo'
+import { PrivacyProvider } from './PrivacyProvider'
 
 const NAV_ITEMS: Array<{ to: string; label: string; icon: LucideIcon }> = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -37,8 +41,9 @@ function initials(fullName: string): string {
     .join('')
 }
 
-export default function AppLayout() {
+function AppShell() {
   const { user, endSession } = useAuth()
+  const { hidden, toggle: togglePrivacy } = usePrivacy()
   const navigate = useNavigate()
   const [drawerOpen, setDrawerOpen] = useState(false)
 
@@ -56,10 +61,32 @@ export default function AppLayout() {
     }
   }, [drawerOpen])
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      if (event.key.toLowerCase() !== 'n') return
+      const target = event.target as HTMLElement | null
+      if (target !== null) {
+        const tag = target.tagName
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
+          return
+        }
+      }
+      if (document.querySelector('[role="dialog"]') !== null) return
+      event.preventDefault()
+      navigate('/transactions?new=1')
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [navigate])
+
   const handleLogout = () => {
     endSession()
     navigate('/login', { replace: true })
   }
+
+  const PrivacyIcon = hidden ? EyeOff : Eye
+  const privacyLabel = hidden ? 'Mostrar montos' : 'Ocultar montos'
 
   const sidebar = (
     <div className="flex h-full w-full flex-col justify-between bg-white">
@@ -83,6 +110,16 @@ export default function AppLayout() {
       </div>
 
       <div className="border-t border-[#C7C4D7]/40 p-4">
+        <button
+          type="button"
+          onClick={togglePrivacy}
+          aria-pressed={hidden}
+          className="mb-2 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium text-[#464554] transition-colors hover:bg-[#F2F3FF] hover:text-[#171B26]"
+        >
+          <PrivacyIcon size={16} aria-hidden="true" />
+          <span>{privacyLabel}</span>
+        </button>
+
         <div className="flex items-center gap-2.5 rounded-xl p-2 hover:bg-[#F2F3FF]">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E1E0FF] text-sm font-semibold text-[#4648D4]">
             {user ? initials(user.full_name) : ''}
@@ -123,9 +160,21 @@ export default function AppLayout() {
           <Menu size={22} aria-hidden="true" />
         </button>
         <BrandLogo size="sm" theme="light" />
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E1E0FF] text-sm font-semibold text-[#4648D4]">
-          {user ? initials(user.full_name) : ''}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={togglePrivacy}
+            aria-pressed={hidden}
+            aria-label={privacyLabel}
+            title={privacyLabel}
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#464554] hover:bg-[#F2F3FF]"
+          >
+            <PrivacyIcon size={18} aria-hidden="true" />
+          </button>
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E1E0FF] text-sm font-semibold text-[#4648D4]">
+            {user ? initials(user.full_name) : ''}
+          </span>
+        </div>
       </header>
 
       {drawerOpen && (
@@ -162,5 +211,13 @@ export default function AppLayout() {
         </main>
       </div>
     </div>
+  )
+}
+
+export default function AppLayout() {
+  return (
+    <PrivacyProvider>
+      <AppShell />
+    </PrivacyProvider>
   )
 }

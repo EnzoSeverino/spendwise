@@ -792,3 +792,65 @@ async def test_demo_budget_mutations_are_blocked(client: httpx.AsyncClient) -> N
             "code": "DEMO_READ_ONLY",
             "message": "La cuenta demo es de solo lectura",
         }
+
+
+async def test_copy_previous_budgets_copies_active_skips_existing_and_archived(
+    client: httpx.AsyncClient,
+) -> None:
+    token, _ = await _register(client, "ana@example.com")
+    food_id = await _category_id(client, token, "Alimentación")
+    transport_id = await _category_id(client, token, "Transporte")
+    health_id = await _category_id(client, token, "Salud")
+
+    # Seed 3 budgets in 2026-12 (crosses year boundary into 2027-01).
+    for category_id, limit_amount in (
+        (food_id, "100000.00"),
+        (transport_id, "40000.00"),
+        (health_id, "25000.00"),
+    ):
+        created = await _create_budget(
+            client, token, category_id=category_id, month="2026-12", limit_amount=limit_amount
+        )
+        assert created.status_code == 201
+
+    # Archive Salud and pre-create Alimentación in 2027-01.
+    await _set_category_inactive(client, token, health_id)
+    existing_target = await _create_budget(
+        client, token, category_id=food_id, month="2027-01", limit_amount="150000.00"
+    )
+    assert existing_target.status_code == 201
+
+    copied = await client.post(
+        "/api/budgets/copy-previous",
+        headers=_auth(token),
+        json={"month": "2027-01"},
+    )
+    assert copied.status_code == 201
+    body = copied.json()
+    assert body["skipped"] == 2
+    assert len(body["created"]) == 1
+    assert body["created"][0]["category"]["id"] == transport_id
+    assert body["created"][0]["limit_amount"] == "40000.00"
+
+    # Repeating is idempotent and leaves the existing 150000.00 limit intact.
+    second = await client.post(
+        "/api/budgets/copy-previous",
+        headers=_auth(token),
+        json={"month": "2027-01"},
+    )
+    assert second.status_code == 201
+    assert second.json() == {"created": [], "skipped": 3}
+
+
+async def test_copy_previous_budgets_is_blocked_for_demo(client: httpx.AsyncClient) -> None:
+    token = await _demo_token(client)
+    month = date.today().strftime("%Y-%m")
+
+    response = await client.post(
+        "/api/budgets/copy-previous",
+        headers=_auth(token),
+        json={"month": month},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "DEMO_READ_ONLY"

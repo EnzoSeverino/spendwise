@@ -1,5 +1,7 @@
 """Transactions API (BR-02/04/05/16/17/18): per-user movements with validated refs."""
 
+import csv
+import io
 import uuid
 from datetime import date
 
@@ -99,27 +101,31 @@ def _to_out(transaction: Transaction, account: Account, category: Category) -> T
     )
 
 
-@router.get("", response_model=TransactionPageOut)
-async def list_transactions(
-    user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
-    page: int = Query(1, ge=1, le=10000),
-    page_size: int = Query(20, ge=1, le=100),
-    movement_type: TransactionType | None = Query(default=None, alias="type"),
-    category_id: uuid.UUID | None = None,
-    account_id: uuid.UUID | None = None,
-    month: str | None = Query(default=None, pattern=MONTH_PATTERN),
-    date_from: date | None = None,
-    date_to: date | None = None,
-    search: str | None = Query(default=None, max_length=140),
-) -> TransactionPageOut:
+def _csv_cell(value: str) -> str:
+    """Neutralize spreadsheet formula injection (leading =, +, -, @, tab, CR)."""
+    if value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{value}"
+    return value
+
+
+def _build_transaction_filters(
+    user: User,
+    *,
+    movement_type: TransactionType | None,
+    category_id: uuid.UUID | None,
+    account_id: uuid.UUID | None,
+    month: str | None,
+    date_from: date | None,
+    date_to: date | None,
+    search: str | None,
+) -> list[object]:
     # D5: month XOR date range keeps the date semantics unambiguous.
     if month is not None and (date_from is not None or date_to is not None):
         raise date_filter_conflict()
     if date_from is not None and date_to is not None and date_from > date_to:
         raise date_range_invalid()
 
-    filters = [Transaction.user_id == user.id]
+    filters: list[object] = [Transaction.user_id == user.id]
     if movement_type is not None:
         filters.append(Transaction.type == movement_type)
     if category_id is not None:
@@ -137,6 +143,33 @@ async def list_transactions(
     if term:
         escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         filters.append(Transaction.description.ilike(f"%{escaped}%", escape="\\"))
+    return filters
+
+
+@router.get("", response_model=TransactionPageOut)
+async def list_transactions(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+    page: int = Query(1, ge=1, le=10000),
+    page_size: int = Query(20, ge=1, le=100),
+    movement_type: TransactionType | None = Query(default=None, alias="type"),
+    category_id: uuid.UUID | None = None,
+    account_id: uuid.UUID | None = None,
+    month: str | None = Query(default=None, pattern=MONTH_PATTERN),
+    date_from: date | None = None,
+    date_to: date | None = None,
+    search: str | None = Query(default=None, max_length=140),
+) -> TransactionPageOut:
+    filters = _build_transaction_filters(
+        user,
+        movement_type=movement_type,
+        category_id=category_id,
+        account_id=account_id,
+        month=month,
+        date_from=date_from,
+        date_to=date_to,
+        search=search,
+    )
 
     total = await session.scalar(
         select(func.count()).select_from(Transaction).where(*filters)
@@ -155,6 +188,60 @@ async def list_transactions(
         _to_out(transaction, account, category) for transaction, account, category in result
     ]
     return TransactionPageOut(items=items, total=total or 0, page=page, page_size=page_size)
+
+
+@router.get("/export")
+async def export_transactions(
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+    movement_type: TransactionType | None = Query(default=None, alias="type"),
+    category_id: uuid.UUID | None = None,
+    account_id: uuid.UUID | None = None,
+    month: str | None = Query(default=None, pattern=MONTH_PATTERN),
+    date_from: date | None = None,
+    date_to: date | None = None,
+    search: str | None = Query(default=None, max_length=140),
+) -> Response:
+    filters = _build_transaction_filters(
+        user,
+        movement_type=movement_type,
+        category_id=category_id,
+        account_id=account_id,
+        month=month,
+        date_from=date_from,
+        date_to=date_to,
+        search=search,
+    )
+    result = await session.execute(
+        select(Transaction, Account, Category)
+        .join(Account, Transaction.account_id == Account.id)
+        .join(Category, Transaction.category_id == Category.id)
+        .where(*filters)
+        .order_by(Transaction.transaction_date.desc(), Transaction.created_at.desc())
+    )
+
+    buffer = io.StringIO()
+    buffer.write("\ufeff")
+    writer = csv.writer(buffer, lineterminator="\r\n")
+    writer.writerow(["Fecha", "Tipo", "Categoría", "Cuenta", "Descripción", "Monto", "Moneda"])
+    for transaction, account, category in result:
+        writer.writerow(
+            [
+                transaction.transaction_date.isoformat(),
+                "Ingreso" if transaction.type == "income" else "Gasto",
+                _csv_cell(category.name),
+                _csv_cell(account.name),
+                _csv_cell(transaction.description or ""),
+                f"{transaction.amount:.2f}",
+                transaction.currency,
+            ]
+        )
+
+    return Response(
+        content=buffer.getvalue().encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="spendwise-movimientos.csv"'},
+    )
 
 
 @router.post("", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)

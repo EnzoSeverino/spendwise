@@ -2,6 +2,7 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip, type TooltipContentP
 import type { CategoryDistributionItem } from '../api/dashboard'
 import { formatARS } from '../lib/format'
 import { usePrefersReducedMotion } from '../lib/motion'
+import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 
 /** Ordered §2.6 segment palette; slices beyond the eighth wrap around. */
 const PALETTE = ['#4648D4', '#6B38D4', '#00885D', '#8455EF', '#C0C1FF', '#4EDEA3', '#F59E0B', '#94A3B8']
@@ -12,14 +13,14 @@ function formatPercentage(percentage: number): string {
   return `${PERCENT_FORMATTER.format(percentage)}%`
 }
 
-function DonutTooltip({ active, payload }: TooltipContentProps) {
+function DonutTooltip({ active, payload, hidden }: TooltipContentProps & { hidden: boolean }) {
   if (!active || payload === undefined || payload.length === 0) return null
   const item = payload[0].payload as CategoryDistributionItem
   return (
     <div className="sw-popover-in rounded-lg bg-[#2C303B] px-3 py-2 shadow-lg">
       <p className="text-[12px] font-semibold text-[#EEF0FF]">{item.name}</p>
       <p className="mt-1 text-[12px] tabular-nums text-[#C0C1FF]">
-        $ {formatARS(item.amount)} ({formatPercentage(item.percentage)})
+        $ {hidden ? MASKED_AMOUNT : formatARS(item.amount)} ({formatPercentage(item.percentage)})
       </p>
     </div>
   )
@@ -33,6 +34,7 @@ interface CategoryDonutChartProps {
 
 /** Expense distribution donut (DESIGN.md §2.6): pure presentation, no fetching. */
 export function CategoryDonutChart({ items, total }: CategoryDonutChartProps) {
+  const { hidden } = usePrivacy()
   const reducedMotion = usePrefersReducedMotion()
 
   return (
@@ -64,13 +66,13 @@ export function CategoryDonutChart({ items, total }: CategoryDonutChartProps) {
                     <Cell key={item.category_id} fill={PALETTE[index % PALETTE.length]} />
                   ))}
                 </Pie>
-                <Tooltip content={DonutTooltip} />
+                <Tooltip content={(props) => <DonutTooltip {...props} hidden={hidden} />} />
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
               <p className="text-[12px] text-[#464554]">Total</p>
               <p className="whitespace-nowrap font-display text-lg font-bold tabular-nums text-[#171B26]">
-                $ {formatARS(total)}
+                $ {hidden ? MASKED_AMOUNT : formatARS(total)}
               </p>
             </div>
           </div>
@@ -91,7 +93,9 @@ export function CategoryDonutChart({ items, total }: CategoryDonutChartProps) {
                 <span className="truncate text-[12px] font-medium text-[#171B26]">{item.name}</span>
               </span>
               <span className="shrink-0 whitespace-nowrap text-[12px] tabular-nums text-[#464554]">
-                <span className="font-medium text-[#171B26]">$ {formatARS(item.amount)}</span>{' '}
+                <span className="font-medium text-[#171B26]">
+                  $ {hidden ? MASKED_AMOUNT : formatARS(item.amount)}
+                </span>{' '}
                 <span className="font-semibold">· {formatPercentage(item.percentage)}</span>
               </span>
             </div>

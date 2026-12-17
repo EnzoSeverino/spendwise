@@ -4,6 +4,7 @@ import { errorMessage } from '../lib/errors'
 import { AccountBadge } from './AccountBadge'
 import { CategoryIcon } from './CategoryIcon'
 import { formatARS, formatTransactionDate } from '../lib/format'
+import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 
 interface LatestTransactionsProps {
   /** Calendar month as `YYYY-MM`. */
@@ -12,6 +13,7 @@ interface LatestTransactionsProps {
 
 /** DESIGN.md §5.6 compact list variant of `TransactionRow` (top 5 of the month). */
 export function LatestTransactions({ month }: LatestTransactionsProps) {
+  const { hidden } = usePrivacy()
   const transactions = useTransactions({
     page: 1,
     search: '',
@@ -108,10 +110,12 @@ export function LatestTransactions({ month }: LatestTransactionsProps) {
                 </div>
                 <p
                   className={`whitespace-nowrap text-right text-[14px] font-semibold tabular-nums sm:w-28 ${
-                    transaction.type === 'income' ? 'text-[#006C49]' : 'text-[#171B26]'
+                    !hidden && transaction.type === 'income' ? 'text-[#006C49]' : 'text-[#171B26]'
                   }`}
                 >
-                  {transaction.type === 'income' ? '+' : '-'} $ {formatARS(transaction.amount)}
+                  {hidden
+                    ? `$ ${MASKED_AMOUNT}`
+                    : `${transaction.type === 'income' ? '+' : '-'} $ ${formatARS(transaction.amount)}`}
                 </p>
               </div>
             </div>

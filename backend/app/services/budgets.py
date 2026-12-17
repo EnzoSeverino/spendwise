@@ -19,7 +19,7 @@ from app.models.budget import Budget
 from app.models.category import Category
 from app.models.transaction import Transaction
 from app.schemas.budgets import BudgetCategoryRef, BudgetOut, BudgetStatus
-from app.services.dashboard import month_start, next_month_start
+from app.services.dashboard import month_start, next_month_start, previous_month
 
 ZERO = Decimal("0.00")
 
@@ -132,3 +132,71 @@ async def budget_out(
         session, user_id, [budget.category_id], join_month(budget.year, budget.month)
     )
     return _to_out(budget, category, spent_by_category.get(budget.category_id, ZERO))
+
+
+async def copy_previous_budgets(
+    session: AsyncSession, user_id: uuid.UUID, month: str
+) -> tuple[list[BudgetOut], int]:
+    """Copy previous month's active expense budgets into ``month`` idempotently."""
+    prev_year, prev_num = split_month(previous_month(month))
+    target_year, target_num = split_month(month)
+
+    prev_rows = list(
+        await session.execute(
+            select(Budget, Category)
+            .join(Category, Budget.category_id == Category.id)
+            .where(
+                Budget.user_id == user_id,
+                Budget.year == prev_year,
+                Budget.month == prev_num,
+            )
+        )
+    )
+    if not prev_rows:
+        return [], 0
+
+    existing_category_ids = set(
+        await session.scalars(
+            select(Budget.category_id).where(
+                Budget.user_id == user_id,
+                Budget.year == target_year,
+                Budget.month == target_num,
+            )
+        )
+    )
+
+    to_create: list[tuple[Budget, Category]] = []
+    skipped = 0
+    for prev_budget, category in prev_rows:
+        if (
+            not category.is_active
+            or category.type != "expense"
+            or prev_budget.category_id in existing_category_ids
+        ):
+            skipped += 1
+            continue
+        new_budget = Budget(
+            user_id=user_id,
+            category_id=prev_budget.category_id,
+            year=target_year,
+            month=target_num,
+            limit_amount=prev_budget.limit_amount,
+            currency=prev_budget.currency,
+        )
+        session.add(new_budget)
+        to_create.append((new_budget, category))
+        existing_category_ids.add(prev_budget.category_id)
+
+    if not to_create:
+        return [], skipped
+
+    await session.commit()
+    spent_by_category = await _spent_by_category(
+        session, user_id, [budget.category_id for budget, _ in to_create], month
+    )
+    created_outs = [
+        _to_out(budget, category, spent_by_category.get(budget.category_id, ZERO))
+        for budget, category in to_create
+    ]
+    created_outs.sort(key=lambda item: (-item.percentage, item.category.name.lower()))
+    return created_outs, skipped

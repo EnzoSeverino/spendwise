@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ACCOUNTS_KEY } from './accounts'
 import { BUDGETS_KEY } from './budgets'
-import { apiFetch } from './client'
+import { apiFetch, apiFetchBlob } from './client'
 import type { CategoryType } from './categories'
 
 export type TransactionType = 'income' | 'expense'
@@ -107,6 +107,24 @@ export function useTransactions(filters: TransactionFilters) {
       return { ...payload, items: payload.items.map(toTransaction) } satisfies TransactionPage
     },
   })
+}
+
+export async function exportTransactionsCsv(filters: TransactionFilters): Promise<void> {
+  const params = new URLSearchParams(
+    Object.entries(toQuery({ ...filters, page: 1, page_size: undefined })).map(([key, value]) => [
+      key,
+      String(value),
+    ]),
+  ).toString()
+  const blob = await apiFetchBlob(`/transactions/export${params === '' ? '' : `?${params}`}`)
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'spendwise-movimientos.csv'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
 }
 
 export function useCreateTransaction() {

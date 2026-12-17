@@ -1,9 +1,11 @@
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { useMutation } from '@tanstack/react-query'
+import { Download, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAccounts } from '../api/accounts'
 import { useCategories, type CategoryType } from '../api/categories'
 import {
+  exportTransactionsCsv,
   useCreateTransaction,
   useDeleteTransaction,
   useTransactions,
@@ -22,6 +24,7 @@ import { Modal } from '../components/Modal'
 import { errorMessage } from '../lib/errors'
 import { formatARS, formatTransactionDate } from '../lib/format'
 import { monthOptions } from '../lib/months'
+import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 
 const TYPE_OPTIONS: { value: 'all' | 'income' | 'expense'; label: string }[] = [
   { value: 'all', label: 'Tipo: Todos' },
@@ -311,6 +314,7 @@ function TransactionForm({
 
 export default function Transactions() {
   const { user } = useAuth()
+  const { hidden } = usePrivacy()
   const isDemo = user?.is_demo === true
   const [searchParams, setSearchParams] = useSearchParams()
   const { data: accounts } = useAccounts()
@@ -321,6 +325,9 @@ export default function Transactions() {
   const createTransaction = useCreateTransaction()
   const updateTransaction = useUpdateTransaction()
   const deleteTransaction = useDeleteTransaction()
+  const exportMutation = useMutation({
+    mutationFn: () => exportTransactionsCsv(filters),
+  })
 
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<Transaction | null>(null)
@@ -449,17 +456,37 @@ export default function Transactions() {
         <h2 className="font-display text-base font-semibold text-[#171B26]">
           Historial de movimientos
         </h2>
-        <button
-          type="button"
-          onClick={openCreate}
-          disabled={!canCreate}
-          title={!canCreate ? 'Necesitás al menos una cuenta activa' : undefined}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#4648D4] px-4 py-3 text-[14px] md:py-2.5 font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-        >
-          <Plus size={18} aria-hidden="true" />
-          Nuevo movimiento
-        </button>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+          <button
+            type="button"
+            onClick={() => exportMutation.mutate()}
+            disabled={exportMutation.isPending || page === undefined || page.total === 0}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#C7C4D7]/70 bg-white px-4 py-3 text-[14px] font-semibold text-[#464554] shadow-sm transition-colors hover:bg-[#F2F3FF] hover:text-[#171B26] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto md:py-2.5"
+          >
+            <Download size={16} aria-hidden="true" />
+            {exportMutation.isPending ? 'Exportando…' : 'Exportar CSV'}
+          </button>
+          <button
+            type="button"
+            onClick={openCreate}
+            disabled={!canCreate}
+            title={!canCreate ? 'Necesitás al menos una cuenta activa' : undefined}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#4648D4] px-4 py-3 text-[14px] md:py-2.5 font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+          >
+            <Plus size={18} aria-hidden="true" />
+            Nuevo movimiento
+          </button>
+        </div>
       </div>
+
+      {exportMutation.isError && (
+        <p
+          role="alert"
+          className="mt-4 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
+        >
+          {errorMessage(exportMutation.error)}
+        </p>
+      )}
 
       {transactions.isLoading && (
         <div
@@ -676,10 +703,12 @@ export default function Transactions() {
                       </td>
                       <td
                         className={`px-5 py-3 text-right text-[14px] font-semibold tabular-nums ${
-                          transaction.type === 'income' ? 'text-[#006C49]' : 'text-[#171B26]'
+                          !hidden && transaction.type === 'income' ? 'text-[#006C49]' : 'text-[#171B26]'
                         }`}
                       >
-                        {transaction.type === 'income' ? '+' : '-'} $ {formatARS(transaction.amount)}
+                        {hidden
+                          ? `$ ${MASKED_AMOUNT}`
+                          : `${transaction.type === 'income' ? '+' : '-'} $ ${formatARS(transaction.amount)}`}
                       </td>
                       <td className="px-5 py-3">
                         <div className="flex justify-end gap-1">
@@ -749,10 +778,12 @@ export default function Transactions() {
                     <div className="flex shrink-0 flex-col items-end gap-1">
                       <p
                         className={`text-sm font-semibold tabular-nums ${
-                          transaction.type === 'income' ? 'text-[#006C49]' : 'text-[#171B26]'
+                          !hidden && transaction.type === 'income' ? 'text-[#006C49]' : 'text-[#171B26]'
                         }`}
                       >
-                        {transaction.type === 'income' ? '+' : '-'} $ {formatARS(transaction.amount)}
+                        {hidden
+                          ? `$ ${MASKED_AMOUNT}`
+                          : `${transaction.type === 'income' ? '+' : '-'} $ ${formatARS(transaction.amount)}`}
                       </p>
                       <div className="flex gap-1">
                         <button

@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { Budget, BudgetStatus } from '../api/budgets'
 import { formatARS } from '../lib/format'
+import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 import { CategoryIcon } from './CategoryIcon'
 
 /** §5.5 threshold table: bar fills by state. */
@@ -46,6 +47,7 @@ interface BudgetProgressBarProps {
 
 /** DESIGN.md §5.5 semantic progress row, shared by both surfaces (D10). */
 export function BudgetProgressBar({ budget }: BudgetProgressBarProps) {
+  const { hidden } = usePrivacy()
   const { category, limit_amount, spent_amount, percentage, status } = budget
 
   return (
@@ -72,10 +74,13 @@ export function BudgetProgressBar({ budget }: BudgetProgressBarProps) {
           )}
         </div>
         <p className="shrink-0 whitespace-nowrap text-[13px] tabular-nums text-[#171B26]">
-          <strong className="tabular-nums" style={{ color: SPENT_COLORS[status] }}>
-            $ {formatARS(spent_amount)}
+          <strong
+            className="tabular-nums"
+            style={hidden ? undefined : { color: SPENT_COLORS[status] }}
+          >
+            $ {hidden ? MASKED_AMOUNT : formatARS(spent_amount)}
           </strong>{' '}
-          / $ {formatARS(limit_amount)}
+          / $ {hidden ? MASKED_AMOUNT : formatARS(limit_amount)}
         </p>
       </div>
       <div

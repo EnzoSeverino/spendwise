@@ -5,6 +5,8 @@ in ``tests/conftest.py``. Movements are seeded through direct SQL where the API
 is not the subject under test (balance and archive seams).
 """
 
+import csv
+import io
 import uuid
 from datetime import date
 from decimal import Decimal
@@ -1257,3 +1259,78 @@ async def test_list_transactions_rejects_out_of_range_month_years(
         )
         assert response.status_code == 422
         assert response.json()["code"] == "VALIDATION_ERROR"
+
+
+async def test_export_csv_respects_filters_ownership_and_sanitizes_formulas(
+    client: httpx.AsyncClient,
+) -> None:
+    ana_token, _ = await _register(client, "ana@example.com")
+    beto_token, _ = await _register(client, "beto@example.com")
+    ana_account = await _create_account(client, ana_token, name="Caja")
+    beto_account = await _create_account(client, beto_token, name="Caja Beto")
+    ana_expense = await _category_id(client, ana_token, "Alimentación")
+    beto_expense = await _category_id(client, beto_token, "Alimentación")
+
+    await _create_transaction(
+        client,
+        ana_token,
+        account_id=ana_account,
+        category_id=ana_expense,
+        movement_type="expense",
+        amount="120.50",
+        transaction_date="2026-12-10",
+        description="=CMD('calc')",
+    )
+    await _create_transaction(
+        client,
+        ana_token,
+        account_id=ana_account,
+        category_id=ana_expense,
+        movement_type="expense",
+        amount="80.00",
+        transaction_date="2026-11-10",
+        description="Mes anterior",
+    )
+    await _create_transaction(
+        client,
+        beto_token,
+        account_id=beto_account,
+        category_id=beto_expense,
+        movement_type="expense",
+        amount="999.00",
+        transaction_date="2026-12-10",
+        description="Ajeno",
+    )
+
+    response = await client.get(
+        "/api/transactions/export",
+        params={"month": "2026-12"},
+        headers=_auth(ana_token),
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/csv")
+    assert response.content.startswith(b"\xef\xbb\xbf")
+    text_body = response.content.decode("utf-8-sig")
+    rows = list(csv.reader(io.StringIO(text_body)))
+    assert rows[0] == ["Fecha", "Tipo", "Categoría", "Cuenta", "Descripción", "Monto", "Moneda"]
+    assert len(rows) == 2
+    assert rows[1] == [
+        "2026-12-10",
+        "Gasto",
+        "Alimentación",
+        "Caja",
+        "'=CMD('calc')",
+        "120.50",
+        "ARS",
+    ]
+
+
+async def test_demo_token_can_export_csv(client: httpx.AsyncClient) -> None:
+    token = await _demo_token(client)
+
+    response = await client.get("/api/transactions/export", headers=_auth(token))
+
+    assert response.status_code == 200
+    rows = list(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
+    assert len(rows) == len(DEMO_TRANSACTIONS) + 1

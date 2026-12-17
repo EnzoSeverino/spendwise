@@ -2,6 +2,7 @@ import type { KeyboardEvent, ReactNode } from 'react'
 import { type Account, type AccountType } from '../api/accounts'
 import { EntityLogo } from './EntityLogo'
 import { formatARS } from '../lib/format'
+import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   cash: 'Caja física',
@@ -25,6 +26,7 @@ export function AccountSummaryCard({
   onSelect,
   children,
 }: AccountSummaryCardProps) {
+  const { hidden } = usePrivacy()
   const negative = account.current_balance < 0
   const selectable = onSelect !== undefined
 
@@ -61,10 +63,12 @@ export function AccountSummaryCard({
       </div>
       <p
         className={`mt-3 whitespace-nowrap font-display text-2xl font-bold tabular-nums ${
-          negative ? 'text-[#BA1A1A]' : 'text-[#171B26]'
+          !hidden && negative ? 'text-[#BA1A1A]' : 'text-[#171B26]'
         }`}
       >
-        {negative ? '- ' : ''}$ {formatARS(Math.abs(account.current_balance))}
+        {hidden
+          ? `$ ${MASKED_AMOUNT}`
+          : `${negative ? '- ' : ''}$ ${formatARS(Math.abs(account.current_balance))}`}
       </p>
     </article>
   )

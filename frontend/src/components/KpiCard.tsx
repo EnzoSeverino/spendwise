@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import { formatARS, formatVariation } from '../lib/format'
+import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 
 export type KpiFooter =
   | { kind: 'accounts'; count: number }
@@ -46,6 +47,7 @@ function VariationPill({ variation, favorableDirection }: Extract<KpiFooter, { k
 
 /** Monthly metric card (DESIGN.md §5.2): one component, four configured instances. */
 export function KpiCard({ label, icon: Icon, iconClassName, amount, footer }: KpiCardProps) {
+  const { hidden } = usePrivacy()
   const negative = amount < 0
   return (
     <article className="rounded-xl border border-[#C7C4D7]/50 bg-white p-5 shadow-sm transition-colors hover:border-[#C7C4D7]">
@@ -57,10 +59,10 @@ export function KpiCard({ label, icon: Icon, iconClassName, amount, footer }: Kp
       </div>
       <p
         className={`whitespace-nowrap font-display text-2xl font-bold tabular-nums ${
-          negative ? 'text-[#BA1A1A]' : 'text-[#171B26]'
+          !hidden && negative ? 'text-[#BA1A1A]' : 'text-[#171B26]'
         }`}
       >
-        {negative ? '-' : ''} $ {formatARS(Math.abs(amount))}
+        {hidden ? `$ ${MASKED_AMOUNT}` : `${negative ? '-' : ''} $ ${formatARS(Math.abs(amount))}`}
       </p>
       {footer.kind === 'accounts' ? (
         <p className="mt-2 text-[13px] text-[#464554]">

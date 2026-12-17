@@ -12,6 +12,7 @@ import type { EvolutionPoint } from '../api/dashboard'
 import { formatARS, formatCompactARS } from '../lib/format'
 import { monthLabel } from '../lib/months'
 import { usePrefersReducedMotion } from '../lib/motion'
+import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 
 interface ChartPoint extends EvolutionPoint {
   /** Short axis label, e.g. `Jul`. */
@@ -28,7 +29,7 @@ function shortMonth(month: string): string {
   return label.replace(/\./g, '').replace(/^\w/, (letter) => letter.toUpperCase())
 }
 
-function EvolutionTooltip({ active, payload }: TooltipContentProps) {
+function EvolutionTooltip({ active, payload, hidden }: TooltipContentProps & { hidden: boolean }) {
   if (!active || payload === undefined || payload.length === 0) return null
   const point = payload[0].payload as ChartPoint
   return (
@@ -37,12 +38,12 @@ function EvolutionTooltip({ active, payload }: TooltipContentProps) {
       <p className="mt-1.5 flex items-center gap-1.5 text-[12px] tabular-nums text-[#EEF0FF]">
         <span className="h-2 w-2 rounded-full bg-[#4EDEA3]" />
         Ingresos
-        <span className="ml-4 font-semibold">$ {formatARS(point.income)}</span>
+        <span className="ml-4 font-semibold">$ {hidden ? MASKED_AMOUNT : formatARS(point.income)}</span>
       </p>
       <p className="mt-1 flex items-center gap-1.5 text-[12px] tabular-nums text-[#EEF0FF]">
         <span className="h-2 w-2 rounded-full bg-[#C0C1FF]" />
         Gastos
-        <span className="ml-4 font-semibold">$ {formatARS(point.expense)}</span>
+        <span className="ml-4 font-semibold">$ {hidden ? MASKED_AMOUNT : formatARS(point.expense)}</span>
       </p>
     </div>
   )
@@ -54,6 +55,7 @@ interface MonthlyEvolutionChartProps {
 
 /** Income-vs-expense area chart (DESIGN.md §2.6): pure presentation, no fetching. */
 export function MonthlyEvolutionChart({ series }: MonthlyEvolutionChartProps) {
+  const { hidden } = usePrivacy()
   const reducedMotion = usePrefersReducedMotion()
   const data: ChartPoint[] = series.map((point) => ({
     ...point,
@@ -98,11 +100,14 @@ export function MonthlyEvolutionChart({ series }: MonthlyEvolutionChartProps) {
               axisLine={false}
               tickLine={false}
               tick={{ fontSize: 12, fill: '#464554', style: { fontVariantNumeric: 'tabular-nums' } }}
-              tickFormatter={formatCompactARS}
+              tickFormatter={(value: number) => (hidden ? MASKED_AMOUNT : formatCompactARS(value))}
               domain={[0, 'auto']}
               width={48}
             />
-            <Tooltip content={EvolutionTooltip} cursor={{ stroke: '#C7C4D7', strokeDasharray: '3 3' }} />
+            <Tooltip
+              content={(props) => <EvolutionTooltip {...props} hidden={hidden} />}
+              cursor={{ stroke: '#C7C4D7', strokeDasharray: '3 3' }}
+            />
             <Area
               type="monotone"
               dataKey="income"
