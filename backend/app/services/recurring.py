@@ -118,6 +118,7 @@ async def materialize_due_rules(
             RecurringRule.is_active.is_(True),
             RecurringRule.next_run_date <= today,
         )
+        .with_for_update(of=RecurringRule, skip_locked=True)
     )
     due_rows = rows.all()
     if not due_rows:

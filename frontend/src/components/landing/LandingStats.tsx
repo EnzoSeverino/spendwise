@@ -17,8 +17,8 @@ export function LandingStats() {
               Ingresos y gastos, en contexto
             </h2>
             <p className="mt-4 text-[18px] leading-[28px] text-[#464554]">
-              Compará tu evolución mes a mes, revisá cómo se reparte cada peso y anticipá los
-              límites de tus presupuestos.
+              Compará tu evolución mes a mes en pesos o dólares, revisá cómo se reparte cada gasto y
+              anticipá los límites de tus presupuestos.
             </p>
             <dl className="mt-6 space-y-3">
               <div className="flex items-center justify-between gap-4 rounded-xl border border-[#C7C4D7]/40 bg-[#FAF8FF] px-4 py-3">
@@ -50,6 +50,7 @@ export function LandingStats() {
                 <div className="mt-4 flex flex-wrap gap-2.5">
                   <AccountBadge name="Mercado Pago" iconKey="mercado_pago" />
                   <AccountBadge name="Banco Galicia" iconKey="galicia" />
+                  <AccountBadge name="Ahorro USD" iconKey="brubank" />
                   <AccountBadge name="Efectivo" iconKey="cash" />
                 </div>
               </div>

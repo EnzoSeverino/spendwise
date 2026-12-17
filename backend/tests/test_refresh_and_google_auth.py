@@ -138,3 +138,96 @@ async def test_google_oauth_creates_links_and_validates_tokens(
     )
     assert second_login.status_code == 200
     assert second_login.json()["user"]["id"] == body["user"]["id"]
+
+
+async def test_google_rejects_mismatched_sub_and_revokes_prior_tokens_on_link(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Register a traditional password account first and keep its refresh cookie.
+    reg = await client.post(
+        "/api/auth/register",
+        json={
+            "full_name": "Pre Registered",
+            "email": "linked@example.com",
+            "password": "password123",
+        },
+    )
+    assert reg.status_code == 201
+    prior_cookie = client.cookies.get(REFRESH_COOKIE_NAME)
+    assert prior_cookie is not None
+
+    monkeypatch.setattr(settings, "google_client_id", "test-google-client-id")
+    monkeypatch.setattr(
+        google_oauth_service,
+        "_verify_google_id_token_sync",
+        lambda _cred: {
+            "aud": "test-google-client-id",
+            "iss": "https://accounts.google.com",
+            "email_verified": "true",
+            "sub": "google-sub-linked-1",
+            "email": "linked@example.com",
+            "name": "Pre Registered",
+        },
+    )
+    linked = await client.post(
+        "/api/auth/google", json={"credential": "valid.google.credential"}
+    )
+    assert linked.status_code == 200
+
+    # Linking Google onto an existing password account must revoke prior refresh tokens.
+    client.cookies.set(REFRESH_COOKIE_NAME, prior_cookie)
+    old_refresh = await client.post("/api/auth/refresh")
+    assert old_refresh.status_code == 401
+
+    # Different google_sub claiming the same email must be rejected.
+    monkeypatch.setattr(
+        google_oauth_service,
+        "_verify_google_id_token_sync",
+        lambda _cred: {
+            "aud": "test-google-client-id",
+            "iss": "https://accounts.google.com",
+            "email_verified": "true",
+            "sub": "google-sub-different",
+            "email": "linked@example.com",
+        },
+    )
+    mismatch = await client.post(
+        "/api/auth/google", json={"credential": "valid.google.credential"}
+    )
+    assert mismatch.status_code == 401
+    assert mismatch.json()["code"] == "GOOGLE_TOKEN_INVALID"
+
+
+async def test_refresh_and_logout_enforce_csrf_headers(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reg = await client.post(
+        "/api/auth/register",
+        json={
+            "full_name": "CSRF Tester",
+            "email": "csrf@example.com",
+            "password": "password123",
+        },
+    )
+    assert reg.status_code == 201
+    cookie = client.cookies.get(REFRESH_COOKIE_NAME)
+    assert cookie is not None
+
+    # Untrusted Origin is always rejected.
+    bad_origin = await client.post(
+        "/api/auth/refresh", headers={"Origin": "https://evil.example"}
+    )
+    assert bad_origin.status_code == 401
+
+    # When cookie_secure=True (cross-site prod), missing X-Requested-With is rejected.
+    client.cookies.set(REFRESH_COOKIE_NAME, cookie)
+    monkeypatch.setattr(settings, "cookie_secure", True)
+    missing_header = await client.post("/api/auth/refresh")
+    assert missing_header.status_code == 401
+
+    client.cookies.set(REFRESH_COOKIE_NAME, cookie)
+    ok_refresh = await client.post(
+        "/api/auth/refresh",
+        headers={"Origin": "http://localhost:5173", "X-Requested-With": "fetch"},
+    )
+    assert ok_refresh.status_code == 200

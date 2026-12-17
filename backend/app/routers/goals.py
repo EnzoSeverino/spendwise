@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_session
 from app.core.errors import (
     goal_amount_negative,
+    goal_amount_overflow,
     goal_contribution_not_positive,
     goal_insufficient_funds,
     goal_not_found,
@@ -31,11 +32,18 @@ router = APIRouter(prefix="/api/goals", tags=["goals"])
 
 
 async def _get_owned_goal(
-    session: AsyncSession, user: User, goal_id: uuid.UUID
+    session: AsyncSession,
+    user: User,
+    goal_id: uuid.UUID,
+    *,
+    for_update: bool = False,
 ) -> SavingsGoal:
-    goal = await session.scalar(
-        select(SavingsGoal).where(SavingsGoal.id == goal_id, SavingsGoal.user_id == user.id)
+    query = select(SavingsGoal).where(
+        SavingsGoal.id == goal_id, SavingsGoal.user_id == user.id
     )
+    if for_update:
+        query = query.with_for_update()
+    goal = await session.scalar(query)
     if goal is None:
         raise goal_not_found()
     return goal
@@ -145,14 +153,17 @@ async def add_goal_contribution(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> GoalContributionResponse:
-    goal = await _get_owned_goal(session, user, goal_id)
+    goal = await _get_owned_goal(session, user, goal_id, for_update=True)
     if payload.amount <= 0:
         raise goal_contribution_not_positive()
     if payload.kind == "withdraw" and payload.amount > goal.current_amount:
         raise goal_insufficient_funds()
 
     delta = payload.amount if payload.kind == "deposit" else -payload.amount
-    goal.current_amount = (goal.current_amount + delta).quantize(Decimal("0.01"))
+    next_amount = (goal.current_amount + delta).quantize(Decimal("0.01"))
+    if next_amount > Decimal("9999999999.99"):
+        raise goal_amount_overflow()
+    goal.current_amount = next_amount
     contribution = GoalContribution(
         goal_id=goal.id,
         user_id=user.id,

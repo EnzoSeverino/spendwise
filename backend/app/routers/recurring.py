@@ -35,13 +35,18 @@ router = APIRouter(prefix="/api/recurring", tags=["recurring"])
 
 
 async def _get_owned_rule(
-    session: AsyncSession, user: User, rule_id: uuid.UUID
+    session: AsyncSession,
+    user: User,
+    rule_id: uuid.UUID,
+    *,
+    for_update: bool = False,
 ) -> RecurringRule:
-    rule = await session.scalar(
-        select(RecurringRule).where(
-            RecurringRule.id == rule_id, RecurringRule.user_id == user.id
-        )
+    query = select(RecurringRule).where(
+        RecurringRule.id == rule_id, RecurringRule.user_id == user.id
     )
+    if for_update:
+        query = query.with_for_update()
+    rule = await session.scalar(query)
     if rule is None:
         raise recurring_not_found()
     return rule
@@ -171,7 +176,7 @@ async def run_recurring_rule(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> RecurringRunOut:
-    rule = await _get_owned_rule(session, user, rule_id)
+    rule = await _get_owned_rule(session, user, rule_id, for_update=True)
     if not rule.is_active:
         raise recurring_inactive()
     account = await session.scalar(

@@ -438,14 +438,14 @@ function TransactionForm({
                     Se generarán{' '}
                     <strong className="text-[#171B26]">{installments} cuotas mensuales</strong> de{' '}
                     <strong className="tabular-nums text-[#171B26]">
-                      $
+                      {currencyPrefix(accountCurrency)}{' '}
                       {formatARS(
                         amountIsTotal ? Number(amount) / installments : Number(amount),
                       )}
                     </strong>{' '}
                     (total{' '}
                     <strong className="tabular-nums text-[#171B26]">
-                      $
+                      {currencyPrefix(accountCurrency)}{' '}
                       {formatARS(
                         amountIsTotal ? Number(amount) : Number(amount) * installments,
                       )}

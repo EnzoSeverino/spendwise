@@ -12,6 +12,7 @@ from app.core.db import get_session
 from app.core.errors import account_currency_immutable, account_name_taken, account_not_found
 from app.core.security import get_current_user
 from app.models.account import Account
+from app.models.recurring import RecurringRule
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.schemas.account import AccountIn, AccountOut, AccountUpdateIn
@@ -34,6 +35,10 @@ async def _has_history(session: AsyncSession, account: Account) -> bool:
                     (Transaction.account_id == account.id)
                     | (Transaction.destination_account_id == account.id),
                 )
+                | exists().where(
+                    RecurringRule.user_id == account.user_id,
+                    RecurringRule.account_id == account.id,
+                )
             )
         )
     )
@@ -45,10 +50,13 @@ async def _get_owned_account(
     account_id: uuid.UUID,
     *,
     active_only: bool = False,
+    for_update: bool = False,
 ) -> Account:
     query = select(Account).where(Account.id == account_id, Account.user_id == user.id)
     if active_only:
         query = query.where(Account.is_active.is_(True))
+    if for_update:
+        query = query.with_for_update()
     account = await session.scalar(query)
     if account is None:
         # BR-05: unknown and foreign ids share the same 404, no leak.
@@ -139,7 +147,9 @@ async def update_account(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> AccountOut:
-    account = await _get_owned_account(session, user, account_id, active_only=True)
+    account = await _get_owned_account(
+        session, user, account_id, active_only=True, for_update=True
+    )
     await _ensure_name_free(session, user, payload.name, exclude_id=account.id)
     if payload.currency != account.currency:
         if await _has_history(session, account):

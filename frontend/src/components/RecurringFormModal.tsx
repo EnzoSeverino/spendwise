@@ -39,27 +39,55 @@ export function RecurringFormModal({
   const { data: accounts } = useAccounts()
   const { data: categories } = useCategories()
 
-  const activeAccounts = accounts ?? []
+  const accountOptions: Array<{ id: string; name: string; icon_key: string; currency: string; isArchived?: boolean }> =
+    (accounts ?? []).map((acc) => ({
+      id: acc.id,
+      name: acc.name,
+      icon_key: acc.icon_key,
+      currency: acc.currency,
+    }))
+  if (editing && !accountOptions.some((acc) => acc.id === rule.account.id)) {
+    accountOptions.push({
+      id: rule.account.id,
+      name: rule.account.name,
+      icon_key: rule.account.icon_key,
+      currency: rule.currency,
+      isArchived: true,
+    })
+  }
+
   const [type, setType] = useState<RecurringType>(rule?.type ?? 'expense')
   const [description, setDescription] = useState(rule?.description ?? '')
   const [amount, setAmount] = useState(rule !== null ? rule.amount.toFixed(2) : '')
-  const [accountId, setAccountId] = useState(rule?.account.id ?? activeAccounts[0]?.id ?? '')
+  const [accountId, setAccountId] = useState(rule?.account.id ?? accountOptions[0]?.id ?? '')
   const [categoryId, setCategoryId] = useState(rule?.category.id ?? '')
   const [frequency, setFrequency] = useState<RecurringFrequency>(rule?.frequency ?? 'monthly')
   const [nextRunDate, setNextRunDate] = useState(rule?.next_run_date ?? todayLocalIso())
   const [endDate, setEndDate] = useState(rule?.end_date ?? '')
   const [localError, setLocalError] = useState<string | null>(null)
 
-  const filteredCategories = (categories ?? []).filter(
-    (category) => category.is_active && category.type === type,
-  )
-  const effectiveAccountId = activeAccounts.some((acc) => acc.id === accountId)
+  const filteredCategories: Array<{ id: string; name: string; isArchived?: boolean }> = (
+    categories ?? []
+  ).filter((category) => category.is_active && category.type === type)
+  if (
+    editing &&
+    rule.category.type === type &&
+    !filteredCategories.some((cat) => cat.id === rule.category.id)
+  ) {
+    filteredCategories.push({
+      id: rule.category.id,
+      name: rule.category.name,
+      isArchived: true,
+    })
+  }
+
+  const effectiveAccountId = accountOptions.some((acc) => acc.id === accountId)
     ? accountId
-    : (activeAccounts[0]?.id ?? '')
+    : (accountOptions[0]?.id ?? '')
   const effectiveCategoryId = filteredCategories.some((cat) => cat.id === categoryId)
     ? categoryId
     : (filteredCategories[0]?.id ?? '')
-  const selectedAccount = activeAccounts.find((acc) => acc.id === effectiveAccountId)
+  const selectedAccount = accountOptions.find((acc) => acc.id === effectiveAccountId)
 
   const handleTypeChange = (nextType: RecurringType) => {
     setType(nextType)
@@ -210,7 +238,7 @@ export function RecurringFormModal({
             >
               {filteredCategories.map((category) => (
                 <option key={category.id} value={category.id}>
-                  {category.name}
+                  {category.isArchived ? `${category.name} (archivada)` : category.name}
                 </option>
               ))}
             </select>
@@ -231,9 +259,11 @@ export function RecurringFormModal({
                 onChange={(event) => setAccountId(event.target.value)}
                 className="sw-inner-input w-full border-0 bg-transparent py-3 text-[14px] text-[#171B26] focus:outline-none md:py-2"
               >
-                {activeAccounts.map((account) => (
+                {accountOptions.map((account) => (
                   <option key={account.id} value={account.id}>
-                    {account.name} ({account.currency})
+                    {account.isArchived
+                      ? `${account.name} (${account.currency} · archivada)`
+                      : `${account.name} (${account.currency})`}
                   </option>
                 ))}
               </select>

@@ -109,6 +109,10 @@ export default function Goals() {
   const baseTarget = arsGoals.length > 0 ? totalTargetArs : totalTargetUsd
   const globalPct =
     baseTarget > 0 ? Math.min(100, Math.round((baseSaved / baseTarget) * 1000) / 10) : 0
+  const usdPct =
+    totalTargetUsd > 0
+      ? Math.min(100, Math.round((totalSavedUsd / totalTargetUsd) * 1000) / 10)
+      : 0
 
   const activeContributingGoal =
     contributing !== null
@@ -246,10 +250,16 @@ export default function Goals() {
                   {PERCENT_FORMATTER.format(globalPct)}%
                 </span>
                 <span className="text-xs text-[#464554]">
-                  ({completedCount} de {allGoals.length}{' '}
-                  {allGoals.length === 1 ? 'completada' : 'completadas'})
+                  {arsGoals.length > 0 && usdGoals.length > 0
+                    ? `ARS · ${completedCount}/${allGoals.length} compl.`
+                    : `(${completedCount} de ${allGoals.length} ${allGoals.length === 1 ? 'completada' : 'completadas'})`}
                 </span>
               </div>
+              {arsGoals.length > 0 && usdGoals.length > 0 && (
+                <p className="mt-1 text-xs font-semibold tabular-nums text-[#4648D4]">
+                  {PERCENT_FORMATTER.format(usdPct)}% USD
+                </p>
+              )}
             </div>
           </div>
 

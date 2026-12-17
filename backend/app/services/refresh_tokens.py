@@ -3,7 +3,7 @@ import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import Response
+from fastapi import Request, Response
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +14,15 @@ from app.models.user import User
 
 REFRESH_COOKIE_NAME = "spendwise_refresh"
 REFRESH_COOKIE_PATH = "/api/auth"
+
+
+def verify_cookie_csrf(request: Request) -> None:
+    """Enforce trusted Origin and custom fetch header on cookie-authenticated endpoints."""
+    origin = request.headers.get("Origin")
+    if origin is not None and origin not in settings.cors_origins_list:
+        raise unauthorized()
+    if settings.cookie_secure and request.headers.get("X-Requested-With") != "fetch":
+        raise unauthorized()
 
 
 def hash_refresh_token(raw_token: str) -> str:
@@ -87,7 +96,9 @@ async def rotate_refresh_token(
 
     token_hash = hash_refresh_token(raw_token)
     row = await session.scalar(
-        select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+        select(RefreshToken)
+        .where(RefreshToken.token_hash == token_hash)
+        .with_for_update()
     )
     if row is None:
         raise unauthorized()

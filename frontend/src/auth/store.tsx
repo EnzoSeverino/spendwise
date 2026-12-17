@@ -12,6 +12,7 @@ import {
 import {
   ApiError,
   apiFetch,
+  cancelInFlightRefresh,
   logoutServerSession,
   setTokenRefreshedHandler,
   setUnauthorizedHandler,
@@ -87,9 +88,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('authenticated')
   }, [])
 
-  const endSession = useCallback(() => {
+  const clearLocalSession = useCallback(() => {
     sessionVersionRef.current += 1
-    logoutServerSession()
     clearToken()
     queryClient.clear()
     setUser(null)
@@ -97,18 +97,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('anonymous')
   }, [queryClient])
 
+  const endSession = useCallback(() => {
+    cancelInFlightRefresh()
+    logoutServerSession()
+    clearLocalSession()
+  }, [clearLocalSession])
+
   const retryBootstrap = useCallback(() => {
     if (getToken() === null) {
-      endSession()
+      clearLocalSession()
       return
     }
     setBootstrapError(null)
     setStatus('loading')
     setBootstrapAttempt((attempt) => attempt + 1)
-  }, [endSession])
+  }, [clearLocalSession])
 
   useEffect(() => {
-    setUnauthorizedHandler(endSession)
+    setUnauthorizedHandler(clearLocalSession)
     setTokenRefreshedHandler((envelope) => {
       setToken(envelope.access_token)
       setUser(envelope.user)
@@ -119,14 +125,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUnauthorizedHandler(null)
       setTokenRefreshedHandler(null)
     }
-  }, [endSession])
+  }, [clearLocalSession])
 
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
       if (event.key !== TOKEN_KEY) return
       if (event.newValue === null) {
-        endSession()
-      } else if (event.newValue !== event.oldValue) {
+        clearLocalSession()
+      } else if (event.newValue !== event.oldValue && status !== 'authenticated') {
         queryClient.clear()
         retryBootstrap()
       }
@@ -135,7 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       window.removeEventListener('storage', handleStorage)
     }
-  }, [endSession, queryClient, retryBootstrap])
+  }, [clearLocalSession, queryClient, retryBootstrap, status])
 
   useEffect(() => {
     if (getToken() === null) return

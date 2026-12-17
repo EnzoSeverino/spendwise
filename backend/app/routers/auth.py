@@ -13,6 +13,7 @@ from app.core.errors import (
     demo_read_only,
     email_already_registered,
     error_envelope,
+    google_token_invalid,
     invalid_credentials,
     invalid_current_password,
 )
@@ -114,6 +115,7 @@ async def refresh_session(
 ) -> TokenEnvelope | JSONResponse:
     raw_cookie = request.cookies.get(refresh_service.REFRESH_COOKIE_NAME)
     try:
+        refresh_service.verify_cookie_csrf(request)
         user, new_raw = await refresh_service.rotate_refresh_token(session, raw_cookie)
     except AppError as exc:
         err_response = JSONResponse(
@@ -132,6 +134,7 @@ async def logout(
     response: Response,
     session: AsyncSession = Depends(get_session),
 ) -> None:
+    refresh_service.verify_cookie_csrf(request)
     raw_cookie = request.cookies.get(refresh_service.REFRESH_COOKIE_NAME)
     await refresh_service.revoke_single_token(session, raw_cookie)
     refresh_service.clear_refresh_cookie(response)
@@ -147,14 +150,19 @@ async def google_login(
     user = await session.scalar(select(User).where(User.google_sub == identity.sub))
     if user is None:
         user = await session.scalar(select(User).where(User.email == identity.email))
+        if user is not None and user.google_sub is not None and user.google_sub != identity.sub:
+            raise google_token_invalid()
 
     if user is not None:
         if user.is_demo:
             raise invalid_credentials()
         if user.google_sub is None:
             user.google_sub = identity.sub
+            await refresh_service.revoke_all_user_tokens(session, user.id)
         if user.avatar_url is None and identity.avatar_url is not None:
             user.avatar_url = identity.avatar_url
+        raw_refresh = await refresh_service.issue_refresh_token(session, user.id)
+        await session.commit()
     else:
         user = User(
             email=identity.email,
@@ -164,11 +172,20 @@ async def google_login(
             google_sub=identity.sub,
         )
         session.add(user)
-        await session.flush()
-        await seed_starter_data(session, user)
+        try:
+            await session.flush()
+            await seed_starter_data(session, user)
+            raw_refresh = await refresh_service.issue_refresh_token(session, user.id)
+            await session.commit()
+        except IntegrityError:
+            await session.rollback()
+            existing = await session.scalar(select(User).where(User.google_sub == identity.sub))
+            if existing is None:
+                raise google_token_invalid() from None
+            user = existing
+            raw_refresh = await refresh_service.issue_refresh_token(session, user.id)
+            await session.commit()
 
-    raw_refresh = await refresh_service.issue_refresh_token(session, user.id)
-    await session.commit()
     await session.refresh(user)
     refresh_service.set_refresh_cookie(response, raw_refresh)
     return _issue_token(user)

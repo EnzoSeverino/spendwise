@@ -12,6 +12,7 @@ from app.core.errors import category_name_taken, category_not_found
 from app.core.security import get_current_user
 from app.models.budget import Budget
 from app.models.category import Category
+from app.models.recurring import RecurringRule
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.schemas.category import CategoryIn, CategoryOut, CategoryUpdateIn
@@ -36,6 +37,10 @@ async def _has_history(session: AsyncSession, category: Category) -> bool:
                 | exists().where(
                     Budget.user_id == category.user_id,
                     Budget.category_id == category.id,
+                )
+                | exists().where(
+                    RecurringRule.user_id == category.user_id,
+                    RecurringRule.category_id == category.id,
                 )
             )
         )

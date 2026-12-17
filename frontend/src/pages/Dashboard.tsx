@@ -258,7 +258,7 @@ export default function Dashboard() {
               <LatestTransactions month={month} currency={currency} />
             </section>
             <section className="flex flex-col rounded-xl border border-[#C7C4D7]/40 bg-white p-6 shadow-sm">
-              <BudgetAlertsPanel month={month} />
+              <BudgetAlertsPanel month={month} currency={currency} />
             </section>
           </div>
 

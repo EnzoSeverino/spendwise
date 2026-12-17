@@ -1,18 +1,20 @@
 import { Link } from 'react-router-dom'
 import { useBudgets } from '../api/budgets'
 import { errorMessage } from '../lib/errors'
+import type { CurrencyCode } from '../lib/format'
 import { BudgetProgressBar } from './BudgetProgressBar'
 
 interface BudgetAlertsPanelProps {
   /** Calendar month as `YYYY-MM` — the panel follows the dashboard selector (D12). */
   month: string
+  currency?: CurrencyCode
 }
 
 /** DESIGN.md §7.2 "Presupuestos y Alertas" panel (D12): the month's alerting budgets. */
-export function BudgetAlertsPanel({ month }: BudgetAlertsPanelProps) {
+export function BudgetAlertsPanel({ month, currency = 'ARS' }: BudgetAlertsPanelProps) {
   const budgets = useBudgets(month)
   // US-10 lists the alerting ones; the endpoint's ordering brings exceeded first.
-  const allBudgets = budgets.data ?? []
+  const allBudgets = (budgets.data ?? []).filter((budget) => budget.currency === currency)
   const alerts = allBudgets.filter((budget) => budget.status !== 'ok')
 
   return (
@@ -58,7 +60,7 @@ export function BudgetAlertsPanel({ month }: BudgetAlertsPanelProps) {
       {budgets.data !== undefined && allBudgets.length === 0 && (
         <div className="mt-4 rounded-lg border border-[#C7C4D7]/40 bg-[#F2F3FF]/40 px-4 py-4 text-center">
           <p className="text-sm text-[#464554]">
-            Todavía no configuraste presupuestos para este mes.
+            Todavía no configuraste presupuestos en {currency} para este mes.
           </p>
           <Link
             to="/budgets"
@@ -72,7 +74,7 @@ export function BudgetAlertsPanel({ month }: BudgetAlertsPanelProps) {
       {budgets.data !== undefined && allBudgets.length > 0 && alerts.length === 0 && (
         <div className="mt-4 rounded-lg border border-[#C7C4D7]/40 bg-[#F2F3FF]/40 px-4 py-4 text-center">
           <p className="text-sm text-[#464554]">
-            Todo en orden: ningún presupuesto de este mes está cerca de su límite.
+            Todo en orden: ningún presupuesto en {currency} está cerca de su límite.
           </p>
           <Link
             to="/budgets"

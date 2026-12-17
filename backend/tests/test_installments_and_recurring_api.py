@@ -181,3 +181,59 @@ async def test_demo_user_has_seeded_recurring_and_is_read_only(
     blocked = await client.post("/api/recurring/materialize", headers=_auth(token))
     assert blocked.status_code == 403
     assert blocked.json()["code"] == "DEMO_READ_ONLY"
+
+
+async def test_account_with_recurring_rule_archives_and_blocks_currency_change(
+    client: httpx.AsyncClient,
+) -> None:
+    token, _ = await _register(client, "recurring-history@example.com")
+    _, expense_cat, _ = await _setup_account_and_category(client, token)
+
+    acc_res = await client.post(
+        "/api/accounts",
+        headers=_auth(token),
+        json={
+            "name": "Solo Recurrente",
+            "type": "bank",
+            "icon_key": "galicia",
+            "initial_balance": "0.00",
+            "currency": "ARS",
+        },
+    )
+    assert acc_res.status_code == 201
+    acc = acc_res.json()
+
+    rule_res = await client.post(
+        "/api/recurring",
+        headers=_auth(token),
+        json={
+            "type": "expense",
+            "amount": "5000.00",
+            "description": "Seguro",
+            "account_id": acc["id"],
+            "category_id": expense_cat,
+            "frequency": "monthly",
+            "next_run_date": (argentina_today() + timedelta(days=5)).isoformat(),
+        },
+    )
+    assert rule_res.status_code == 201
+
+    # Currency change is blocked because a RecurringRule references this account.
+    currency_change = await client.put(
+        f"/api/accounts/{acc['id']}",
+        headers=_auth(token),
+        json={
+            "name": "Solo Recurrente",
+            "type": "bank",
+            "icon_key": "galicia",
+            "initial_balance": "0.00",
+            "currency": "USD",
+        },
+    )
+    assert currency_change.status_code == 422
+    assert currency_change.json()["code"] == "ACCOUNT_CURRENCY_IMMUTABLE"
+
+    # Deleting archives (200) cleanly instead of crashing with FK IntegrityError (500).
+    delete_res = await client.delete(f"/api/accounts/{acc['id']}", headers=_auth(token))
+    assert delete_res.status_code == 200
+    assert delete_res.json()["is_active"] is False

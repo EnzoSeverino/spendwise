@@ -360,7 +360,9 @@ async def _evolution(client: httpx.AsyncClient, token: str, month: str) -> dict:
     return response.json()
 
 
-async def test_evolution_spans_six_months_ending_at_the_selection(client: httpx.AsyncClient) -> None:
+async def test_evolution_spans_six_months_ending_at_the_selection(
+    client: httpx.AsyncClient,
+) -> None:
     token, _ = await _register(client, "ana@example.com")
 
     body = await _evolution(client, token, "2026-12")

@@ -4,10 +4,12 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '
 
 type UnauthorizedHandler = () => void
 type TokenRefreshedHandler = (envelope: TokenEnvelope) => void
+type RefreshResult = 'refreshed' | 'unauthorized' | 'transient_error'
 
 let unauthorizedHandler: UnauthorizedHandler | null = null
 let tokenRefreshedHandler: TokenRefreshedHandler | null = null
-let refreshPromise: Promise<boolean> | null = null
+let refreshPromise: Promise<RefreshResult> | null = null
+let refreshGeneration = 0
 
 export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
   unauthorizedHandler = handler
@@ -17,10 +19,15 @@ export function setTokenRefreshedHandler(handler: TokenRefreshedHandler | null):
   tokenRefreshedHandler = handler
 }
 
+export function cancelInFlightRefresh(): void {
+  refreshGeneration += 1
+}
+
 export function logoutServerSession(): void {
   void fetch(`${API_BASE}/auth/logout`, {
     method: 'POST',
     credentials: 'include',
+    headers: { 'X-Requested-With': 'fetch' },
   }).catch(() => undefined)
 }
 
@@ -41,30 +48,64 @@ export class ApiError extends Error {
   }
 }
 
-async function attemptTokenRefresh(): Promise<boolean> {
+async function runSingleTabRefresh(failedToken: string): Promise<RefreshResult> {
+  const current = getToken()
+  if (current !== null && current !== failedToken) {
+    return 'refreshed'
+  }
+  const genAtStart = refreshGeneration
+  try {
+    const response = await fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        Accept: 'application/json',
+        'X-Requested-With': 'fetch',
+      },
+    })
+    if (genAtStart !== refreshGeneration) {
+      return 'unauthorized'
+    }
+    if (response.status === 401 || response.status === 403) {
+      return 'unauthorized'
+    }
+    if (!response.ok) {
+      return 'transient_error'
+    }
+    const envelope = (await response.json()) as TokenEnvelope
+    if (!envelope?.access_token) {
+      return 'transient_error'
+    }
+    if (genAtStart !== refreshGeneration) {
+      return 'unauthorized'
+    }
+    setToken(envelope.access_token)
+    tokenRefreshedHandler?.(envelope)
+    return 'refreshed'
+  } catch {
+    return 'transient_error'
+  }
+}
+
+async function attemptTokenRefresh(failedToken: string): Promise<RefreshResult> {
   if (refreshPromise !== null) {
     return refreshPromise
   }
-  refreshPromise = (async () => {
+  const task = (async (): Promise<RefreshResult> => {
     try {
-      const response = await fetch(`${API_BASE}/auth/refresh`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { Accept: 'application/json' },
-      })
-      if (!response.ok) return false
-      const envelope = (await response.json()) as TokenEnvelope
-      if (!envelope?.access_token) return false
-      setToken(envelope.access_token)
-      tokenRefreshedHandler?.(envelope)
-      return true
-    } catch {
-      return false
+      const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+      if (locks?.request !== undefined) {
+        return await locks.request('spendwise-auth-refresh', () =>
+          runSingleTabRefresh(failedToken),
+        )
+      }
+      return await runSingleTabRefresh(failedToken)
     } finally {
       refreshPromise = null
     }
   })()
-  return refreshPromise
+  refreshPromise = task
+  return task
 }
 
 async function performFetch(
@@ -92,14 +133,25 @@ async function performFetch(
 
   if (!response.ok) {
     const isAuthRoute = /^\/auth\/(login|register|demo|refresh|logout|google)(?:$|\?)/.test(path)
-    if (response.status === 401 && token !== null && !retried && !isAuthRoute) {
-      const refreshed = await attemptTokenRefresh()
-      if (refreshed) {
-        return performFetch(path, options, accept, true)
+    if (response.status === 401 && token !== null && !isAuthRoute) {
+      if (!retried) {
+        const current = getToken()
+        if (current !== null && current !== token) {
+          return performFetch(path, options, accept, true)
+        }
+        const result = await attemptTokenRefresh(token)
+        if (options.signal?.aborted) {
+          throw new DOMException('Aborted', 'AbortError')
+        }
+        if (result === 'refreshed') {
+          return performFetch(path, options, accept, true)
+        }
+        if (result === 'unauthorized') {
+          unauthorizedHandler?.()
+        }
+      } else {
+        unauthorizedHandler?.()
       }
-      unauthorizedHandler?.()
-    } else if (response.status === 401 && token !== null && !isAuthRoute) {
-      unauthorizedHandler?.()
     }
     let body: Partial<ApiErrorBody> = {}
     try {

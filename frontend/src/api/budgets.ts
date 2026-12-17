@@ -80,7 +80,10 @@ export function useCreateBudget() {
         }),
       ),
     // The prefix key covers every month (the accounts-key granularity).
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: BUDGETS_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: BUDGETS_KEY })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    },
   })
 }
 
@@ -94,7 +97,10 @@ export function useUpdateBudget() {
           body: JSON.stringify(input),
         }),
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: BUDGETS_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: BUDGETS_KEY })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    },
   })
 }
 
@@ -102,7 +108,10 @@ export function useDeleteBudget() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => apiFetch<void>(`/budgets/${id}`, { method: 'DELETE' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: BUDGETS_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: BUDGETS_KEY })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    },
   })
 }
 
@@ -119,6 +128,9 @@ export function useCopyPreviousBudgets() {
         skipped: payload.skipped,
       }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: BUDGETS_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: BUDGETS_KEY })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    },
   })
 }

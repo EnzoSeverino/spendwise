@@ -7,13 +7,14 @@ import {
   type SavingsGoal,
 } from '../api/goals'
 import { errorMessage } from '../lib/errors'
-import { currencyInputLabel, currencyPrefix, formatARS, formatMoney } from '../lib/format'
+import { currencyInputLabel, currencyPrefix, formatMoney } from '../lib/format'
 import { formatGoalDate, todayLocalIso } from '../lib/goals'
 import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 import { DemoNotice } from './DemoNotice'
 import { Modal } from './Modal'
 
-const QUICK_AMOUNTS = [10000, 50000, 100000]
+const ARS_QUICK_AMOUNTS = [10000, 50000, 100000]
+const USD_QUICK_AMOUNTS = [50, 100, 500]
 
 interface GoalContributionModalProps {
   goal: SavingsGoal
@@ -144,14 +145,14 @@ export function GoalContributionModal({
 
           {kind === 'deposit' && (
             <div className="flex flex-wrap gap-2">
-              {QUICK_AMOUNTS.map((preset) => (
+              {(goal.currency === 'USD' ? USD_QUICK_AMOUNTS : ARS_QUICK_AMOUNTS).map((preset) => (
                 <button
                   key={preset}
                   type="button"
                   onClick={() => setAmount(preset.toFixed(2))}
                   className="rounded-full border border-[#C7C4D7]/70 bg-white px-3 py-1 text-xs font-medium text-[#464554] hover:bg-[#F2F3FF] hover:text-[#171B26]"
                 >
-                  +${formatARS(preset)}
+                  +{formatMoney(preset, goal.currency)}
                 </button>
               ))}
               {goal.remaining_amount > 0 && (

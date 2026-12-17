@@ -108,7 +108,7 @@ export function CategoryDonutChart({
               </span>
               <span className="shrink-0 whitespace-nowrap text-[12px] tabular-nums text-[#464554]">
                 <span className="font-medium text-[#171B26]">
-                  $ {hidden ? MASKED_AMOUNT : formatARS(item.amount)}
+                  {prefix} {hidden ? MASKED_AMOUNT : formatARS(item.amount)}
                 </span>{' '}
                 <span className="font-semibold">· {formatPercentage(item.percentage)}</span>
               </span>

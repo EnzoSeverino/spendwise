@@ -1,4 +1,12 @@
-import { BellRing, LineChart, Tags, Wallet, type LucideIcon } from 'lucide-react'
+import {
+  BellRing,
+  Repeat,
+  ShieldCheck,
+  Sparkles,
+  Target,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react'
 import type { Budget, BudgetStatus } from '../api/budgets'
 import type { CategoryDistributionItem, EvolutionPoint } from '../api/dashboard'
 
@@ -225,26 +233,38 @@ export const LANDING_CATEGORIES: readonly LandingCategory[] = [
 export const LANDING_PILLARS: readonly LandingPillar[] = [
   {
     icon: Wallet,
-    title: 'Todas tus cuentas',
+    title: 'Cuentas en ARS y USD',
     description:
-      'Efectivo, billeteras y bancos argentinos con su logo, y cada movimiento con su origen claro.',
+      'Efectivo, billeteras y bancos argentinos con sus logos, transferencias internas y patrimonio consolidado con dólar Oficial, MEP y Blue en vivo.',
   },
   {
-    icon: Tags,
-    title: 'Categorías a tu medida',
+    icon: Repeat,
+    title: 'Cuotas y recurrentes',
     description:
-      'Once categorías precargadas con color e ícono, que podés editar o archivar cuando quieras.',
+      'Cargá compras en cuotas mensuales en un paso y administrá suscripciones, alquileres o ingresos fijos con carga rápida.',
+  },
+  {
+    icon: Target,
+    title: 'Metas de ahorro',
+    description:
+      'Definí objetivos con fecha límite, registrá aportes o retiros y mirá cuánto te conviene separar por mes.',
   },
   {
     icon: BellRing,
-    title: 'Alertas de presupuesto',
+    title: 'Presupuestos con alertas',
     description:
-      'Poné un límite mensual por categoría y recibí avisos claros al 80% y al 100%.',
+      'Poné límites mensuales por categoría en ARS o USD y recibí avisos visuales claros al alcanzar el 80% y el 100%.',
   },
   {
-    icon: LineChart,
-    title: 'Estadísticas en ARS',
+    icon: Sparkles,
+    title: 'Insights automáticos',
     description:
-      'Evolución mensual de ingresos y gastos y distribución por categoría, siempre en pesos.',
+      'Detectá subas y bajas frente a tu promedio reciente, proyecciones de gasto mensual y evolución de ingresos vs. egresos.',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Privacidad y exportación',
+    description:
+      'Ocultá todos los montos con un clic, exportá tus movimientos filtrados a CSV e iniciá sesión con email o Google.',
   },
 ]
