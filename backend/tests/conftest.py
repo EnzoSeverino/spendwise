@@ -26,7 +26,8 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 
 # FKs between the tables are satisfied by truncating them together.
 FRESH_TABLES = (
-    "users, accounts, categories, transactions, budgets, savings_goals, goal_contributions"
+    "users, accounts, categories, transactions, budgets, "
+    "savings_goals, goal_contributions, recurring_rules"
 )
 LOCAL_TEST_HOSTS = {"localhost", "127.0.0.1", "::1"}
 

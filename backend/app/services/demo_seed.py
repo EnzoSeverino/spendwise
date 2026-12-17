@@ -16,12 +16,19 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.catalogs import DEMO_ACCOUNTS, DEMO_BUDGETS, DEMO_GOALS, DEMO_TRANSACTIONS
+from app.core.catalogs import (
+    DEMO_ACCOUNTS,
+    DEMO_BUDGETS,
+    DEMO_GOALS,
+    DEMO_RECURRING_RULES,
+    DEMO_TRANSACTIONS,
+)
 from app.core.security import hash_password_async
 from app.models.account import Account
 from app.models.budget import Budget
 from app.models.category import Category
 from app.models.goal import GoalContribution, SavingsGoal
+from app.models.recurring import RecurringRule
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.services.user_seed import seed_starter_data
@@ -61,6 +68,7 @@ async def get_or_create_demo_user(session: AsyncSession) -> User:
         await _seed_demo_transactions(session, user)
         await _seed_demo_budgets(session, user)
         await _seed_demo_goals(session, user)
+        await _seed_demo_recurring(session, user)
         await session.commit()
     except IntegrityError:
         await session.rollback()
@@ -184,3 +192,31 @@ async def _seed_demo_goals(session: AsyncSession, user: User) -> None:
             note="Aporte mensual",
         )
     )
+
+
+async def _seed_demo_recurring(session: AsyncSession, user: User) -> None:
+    """Insert ``DEMO_RECURRING_RULES`` resolving account and category names."""
+    accounts = {
+        account.name: account.id
+        for account in await session.scalars(select(Account).where(Account.user_id == user.id))
+    }
+    categories = {
+        category.name: category.id
+        for category in await session.scalars(
+            select(Category).where(Category.user_id == user.id)
+        )
+    }
+    today = _argentina_today()
+    for seed in DEMO_RECURRING_RULES:
+        session.add(
+            RecurringRule(
+                user_id=user.id,
+                account_id=accounts[seed.account],
+                category_id=categories[seed.category],
+                type=seed.type,
+                amount=Decimal(seed.amount),
+                description=seed.description,
+                frequency=seed.frequency,
+                next_run_date=today + timedelta(days=seed.days_ahead),
+            )
+        )

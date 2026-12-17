@@ -54,6 +54,10 @@ GOAL_ICON_KEYS: frozenset[str] = frozenset(
     }
 )
 
+RECURRING_FREQUENCIES: frozenset[str] = frozenset(
+    {"weekly", "biweekly", "monthly", "yearly"}
+)
+
 CATEGORY_TYPES: tuple[str, ...] = ("expense", "income")
 
 DEFAULT_CATEGORY_ICON_KEYS: tuple[str, ...] = (
@@ -148,6 +152,19 @@ class DemoGoalSeed:
     icon_key: str
     color: str
     notes: str | None
+
+
+@dataclass(frozen=True)
+class DemoRecurringSeed:
+    """One seeded recurring rule for the demo account."""
+
+    description: str
+    type: str
+    amount: str
+    account: str
+    category: str
+    frequency: str
+    days_ahead: int
 
 
 DEFAULT_CATEGORIES: tuple[CategorySeed, ...] = (
@@ -387,5 +404,35 @@ DEMO_GOALS: tuple[DemoGoalSeed, ...] = (
         "laptop",
         "#6B38D4",
         "Meta completada",
+    ),
+)
+
+DEMO_RECURRING_RULES: tuple[DemoRecurringSeed, ...] = (
+    DemoRecurringSeed(
+        "Netflix",
+        "expense",
+        "8400.00",
+        "Mercado Pago",
+        "Suscripciones",
+        "monthly",
+        5,
+    ),
+    DemoRecurringSeed(
+        "Spotify",
+        "expense",
+        "4800.00",
+        "Mercado Pago",
+        "Suscripciones",
+        "monthly",
+        12,
+    ),
+    DemoRecurringSeed(
+        "Alquiler",
+        "expense",
+        "380000.00",
+        "Banco Galicia",
+        "Vivienda y Servicios",
+        "monthly",
+        18,
     ),
 )

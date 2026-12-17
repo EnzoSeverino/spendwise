@@ -11,6 +11,7 @@ const Goals = lazy(() => import('./pages/Goals'))
 const Landing = lazy(() => import('./pages/Landing'))
 const Login = lazy(() => import('./pages/Login'))
 const Profile = lazy(() => import('./pages/Profile'))
+const Recurring = lazy(() => import('./pages/Recurring'))
 const Register = lazy(() => import('./pages/Register'))
 const Transactions = lazy(() => import('./pages/Transactions'))
 
@@ -96,6 +97,7 @@ export function AppRoutes() {
           <Route path="/transactions" element={<Transactions />} />
           <Route path="/budgets" element={<Budgets />} />
           <Route path="/goals" element={<Goals />} />
+          <Route path="/recurring" element={<Recurring />} />
           <Route path="/profile" element={<Profile />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

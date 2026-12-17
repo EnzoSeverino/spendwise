@@ -277,6 +277,46 @@ def goal_insufficient_funds() -> AppError:
     )
 
 
+def installments_expense_only() -> AppError:
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "INSTALLMENTS_EXPENSE_ONLY",
+        "Las cuotas solo se aplican a gastos",
+    )
+
+
+def installment_amount_too_small() -> AppError:
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "INSTALLMENT_AMOUNT_TOO_SMALL",
+        "El monto por cuota debe ser mayor a cero",
+    )
+
+
+def recurring_not_found() -> AppError:
+    return AppError(
+        status.HTTP_404_NOT_FOUND,
+        "RECURRING_NOT_FOUND",
+        "La regla recurrente no existe",
+    )
+
+
+def recurring_end_date_invalid() -> AppError:
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "RECURRING_END_DATE_INVALID",
+        "La fecha de fin no puede ser anterior al próximo vencimiento",
+    )
+
+
+def recurring_inactive() -> AppError:
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "RECURRING_INACTIVE",
+        "La regla recurrente está pausada",
+    )
+
+
 def error_envelope(code: str, message: str) -> dict[str, str]:
     return {"code": code, "message": message}
 
@@ -340,8 +380,13 @@ __all__: list[str] = [
     "goal_insufficient_funds",
     "goal_not_found",
     "goal_target_not_positive",
+    "installment_amount_too_small",
+    "installments_expense_only",
     "invalid_credentials",
     "invalid_current_password",
+    "recurring_end_date_invalid",
+    "recurring_inactive",
+    "recurring_not_found",
     "register_error_handlers",
     "transaction_account_inactive",
     "transaction_category_inactive",

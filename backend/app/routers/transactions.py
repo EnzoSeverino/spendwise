@@ -3,10 +3,13 @@
 import csv
 import io
 import uuid
+from calendar import monthrange
 from datetime import date
+from decimal import ROUND_DOWN, Decimal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -16,6 +19,8 @@ from app.core.errors import (
     category_not_found,
     date_filter_conflict,
     date_range_invalid,
+    installment_amount_too_small,
+    installments_expense_only,
     transaction_account_inactive,
     transaction_category_inactive,
     transaction_category_required,
@@ -151,7 +156,26 @@ def _to_out(
             if category is not None
             else None
         ),
+        installment_group_id=transaction.installment_group_id,
+        installment_number=transaction.installment_number,
+        installment_total=transaction.installment_total,
+        recurring_rule_id=transaction.recurring_rule_id,
     )
+
+
+def _add_months(base_date: date, months: int) -> date:
+    month_index = base_date.month - 1 + months
+    year = base_date.year + month_index // 12
+    month = month_index % 12 + 1
+    return date(year, month, min(base_date.day, monthrange(year, month)[1]))
+
+
+def _split_installment_amounts(total: Decimal, count: int) -> list[Decimal]:
+    base_share = (total / Decimal(count)).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+    if base_share <= 0:
+        raise installment_amount_too_small()
+    remainder = (total - base_share * count).quantize(Decimal("0.01"))
+    return [base_share + remainder, *[base_share] * (count - 1)]
 
 
 def _csv_cell(value: str) -> str:
@@ -328,6 +352,9 @@ async def create_transaction(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> TransactionOut:
+    if payload.installments > 1 and payload.type != "expense":
+        raise installments_expense_only()
+
     account, category, dest_account = await _resolve_references(
         session,
         user,
@@ -336,6 +363,35 @@ async def create_transaction(
         destination_account_id=payload.destination_account_id,
         transaction_type=payload.type,
     )
+
+    if payload.installments > 1:
+        amounts = (
+            _split_installment_amounts(payload.amount, payload.installments)
+            if payload.amount_is_total
+            else [payload.amount] * payload.installments
+        )
+        group_id = uuid.uuid4()
+        rows: list[Transaction] = []
+        for idx, cuota_amount in enumerate(amounts):
+            row = Transaction(
+                user_id=user.id,
+                account_id=account.id,
+                category_id=category.id if category is not None else None,
+                destination_account_id=None,
+                type=payload.type,
+                amount=cuota_amount,
+                transaction_date=_add_months(payload.transaction_date, idx),
+                description=payload.description,
+                installment_group_id=group_id,
+                installment_number=idx + 1,
+                installment_total=payload.installments,
+            )
+            session.add(row)
+            rows.append(row)
+        await session.commit()
+        await session.refresh(rows[0])
+        return _to_out(rows[0], account, category, None)
+
     transaction = Transaction(
         user_id=user.id,
         account_id=account.id,
@@ -385,10 +441,19 @@ async def update_transaction(
 @router.delete("/{transaction_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_transaction(
     transaction_id: uuid.UUID,
+    scope: Literal["single", "group"] = Query(default="single"),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     transaction = await _get_owned_transaction(session, user, transaction_id)
-    await session.delete(transaction)
+    if scope == "group" and transaction.installment_group_id is not None:
+        await session.execute(
+            delete(Transaction).where(
+                Transaction.user_id == user.id,
+                Transaction.installment_group_id == transaction.installment_group_id,
+            )
+        )
+    else:
+        await session.delete(transaction)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

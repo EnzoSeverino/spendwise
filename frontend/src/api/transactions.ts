@@ -17,6 +17,10 @@ interface TransactionPayload {
   account: { id: string; name: string; icon_key: string }
   destination_account: { id: string; name: string; icon_key: string } | null
   category: { id: string; name: string; type: CategoryType; color: string; icon_key: string } | null
+  installment_group_id: string | null
+  installment_number: number | null
+  installment_total: number | null
+  recurring_rule_id: string | null
 }
 
 /**
@@ -34,6 +38,10 @@ export interface Transaction {
   account: { id: string; name: string; icon_key: string }
   destination_account: { id: string; name: string; icon_key: string } | null
   category: { id: string; name: string; type: CategoryType; color: string; icon_key: string } | null
+  installment_group_id: string | null
+  installment_number: number | null
+  installment_total: number | null
+  recurring_rule_id: string | null
 }
 
 /** Payload-shaped creation/update body: the API wants strings (design D10). */
@@ -45,6 +53,8 @@ export interface TransactionInput {
   category_id: string | null
   destination_account_id: string | null
   description: string | null
+  installments?: number
+  amount_is_total?: boolean
 }
 
 export interface TransactionFilters {
@@ -175,7 +185,10 @@ export function useUpdateTransaction() {
 export function useDeleteTransaction() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) => apiFetch<void>(`/transactions/${id}`, { method: 'DELETE' }),
+    mutationFn: ({ id, scope = 'single' }: { id: string; scope?: 'single' | 'group' }) =>
+      apiFetch<void>(`/transactions/${id}${scope === 'group' ? '?scope=group' : ''}`, {
+        method: 'DELETE',
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
       queryClient.invalidateQueries({ queryKey: ACCOUNTS_KEY })

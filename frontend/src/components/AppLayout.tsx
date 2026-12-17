@@ -6,6 +6,7 @@ import {
   Menu,
   PieChart,
   ReceiptText,
+  Repeat,
   Tags,
   Target,
   Wallet,
@@ -24,6 +25,7 @@ const NAV_ITEMS: Array<{ to: string; label: string; icon: LucideIcon }> = [
   { to: '/accounts', label: 'Cuentas', icon: Wallet },
   { to: '/budgets', label: 'Presupuestos', icon: PieChart },
   { to: '/goals', label: 'Metas', icon: Target },
+  { to: '/recurring', label: 'Recurrentes', icon: Repeat },
   { to: '/categories', label: 'Categorías', icon: Tags },
 ]
 

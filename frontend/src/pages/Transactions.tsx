@@ -88,12 +88,15 @@ interface FormAccountOption {
   isArchived?: boolean
 }
 
+const INSTALLMENT_PRESETS = [1, 3, 6, 12, 18]
+
 interface TransactionFormProps {
   title: string
   initial: TransactionInput
   categories: FormCategoryOption[]
   accounts: FormAccountOption[]
   submitLabel: string
+  allowInstallments: boolean
   isPending: boolean
   /** D11: demo sessions explore the form but never submit. */
   isDemo: boolean
@@ -108,6 +111,7 @@ function TransactionForm({
   categories,
   accounts,
   submitLabel,
+  allowInstallments,
   isPending,
   isDemo,
   error,
@@ -124,6 +128,8 @@ function TransactionForm({
   const [amount, setAmount] = useState(initial.amount)
   const [transactionDate, setTransactionDate] = useState(initial.transaction_date)
   const [description, setDescription] = useState(initial.description ?? '')
+  const [installments, setInstallments] = useState(1)
+  const [amountIsTotal, setAmountIsTotal] = useState(true)
   const [localError, setLocalError] = useState<string | null>(null)
 
   const isTransfer = type === 'transfer'
@@ -180,6 +186,18 @@ function TransactionForm({
       setLocalError('El monto debe ser mayor a cero')
       return
     }
+    const useInstallments = allowInstallments && type === 'expense' && installments > 1
+    if (
+      useInstallments &&
+      (!Number.isInteger(installments) || installments < 2 || installments > 60)
+    ) {
+      setLocalError('La cantidad de cuotas debe estar entre 2 y 60')
+      return
+    }
+    if (useInstallments && amountIsTotal && Number(amount) / installments < 0.01) {
+      setLocalError('El monto por cuota debe ser mayor a cero')
+      return
+    }
     setLocalError(null)
     onSubmit({
       type,
@@ -189,6 +207,7 @@ function TransactionForm({
       category_id: isTransfer ? null : effectiveCategoryId,
       destination_account_id: isTransfer ? effectiveDestinationAccountId : null,
       description: description === '' ? null : description,
+      ...(useInstallments ? { installments, amount_is_total: amountIsTotal } : {}),
     })
   }
 
@@ -327,6 +346,92 @@ function TransactionForm({
           </div>
         </div>
 
+        {allowInstallments && type === 'expense' && (
+          <div className="space-y-3 rounded-xl border border-[#C7C4D7]/50 bg-[#F8F8FF] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-[#464554]">
+                Plan de cuotas
+              </span>
+              <div className="flex items-center gap-1.5">
+                {INSTALLMENT_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setInstallments(preset)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                      installments === preset
+                        ? 'bg-[#4648D4] text-white'
+                        : 'border border-[#C7C4D7]/70 bg-white text-[#464554] hover:bg-[#F2F3FF]'
+                    }`}
+                  >
+                    {preset === 1 ? '1 pago' : `${preset}x`}
+                  </button>
+                ))}
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  aria-label="Cantidad personalizada de cuotas"
+                  value={installments}
+                  onChange={(event) => {
+                    const parsed = Number.parseInt(event.target.value, 10)
+                    setInstallments(Number.isNaN(parsed) ? 1 : Math.min(60, Math.max(1, parsed)))
+                  }}
+                  className="w-14 rounded-md border border-[#C7C4D7]/70 bg-white px-2 py-1 text-center text-xs font-semibold tabular-nums text-[#171B26]"
+                />
+              </div>
+            </div>
+
+            {installments > 1 && (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs text-[#464554]">El monto ingresado es:</span>
+                  <div className="inline-flex rounded-lg bg-[#EBEDFC] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setAmountIsTotal(true)}
+                      className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
+                        amountIsTotal ? 'bg-white text-[#4648D4] shadow-sm' : 'text-[#464554]'
+                      }`}
+                    >
+                      Total de la compra
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAmountIsTotal(false)}
+                      className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
+                        !amountIsTotal ? 'bg-white text-[#4648D4] shadow-sm' : 'text-[#464554]'
+                      }`}
+                    >
+                      Por cuota
+                    </button>
+                  </div>
+                </div>
+                {Number(amount) > 0 && (
+                  <p className="text-xs text-[#464554]">
+                    Se generarán{' '}
+                    <strong className="text-[#171B26]">{installments} cuotas mensuales</strong> de{' '}
+                    <strong className="tabular-nums text-[#171B26]">
+                      $
+                      {formatARS(
+                        amountIsTotal ? Number(amount) / installments : Number(amount),
+                      )}
+                    </strong>{' '}
+                    (total{' '}
+                    <strong className="tabular-nums text-[#171B26]">
+                      $
+                      {formatARS(
+                        amountIsTotal ? Number(amount) : Number(amount) * installments,
+                      )}
+                    </strong>
+                    ).
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
         <div>
           <label
             htmlFor="transaction-date"
@@ -447,19 +552,22 @@ export default function Transactions() {
   const page = transactions.data
   const canCreate = (accounts ?? []).length > 0
 
-  const handleDelete = () => {
+  const handleDelete = (scope: 'single' | 'group' = 'single') => {
     if (deleting === null) return
     // D11: demo confirmations never fire a mutation.
     if (isDemo) return
-    deleteTransaction.mutate(deleting.id, {
-      onSuccess: () => {
-        setDeleting(null)
-        deleteTransaction.reset()
-        if (page !== undefined && page.items.length === 1 && filters.page > 1) {
-          setFilters((prev) => ({ ...prev, page: Math.max(1, prev.page - 1) }))
-        }
+    deleteTransaction.mutate(
+      { id: deleting.id, scope },
+      {
+        onSuccess: () => {
+          setDeleting(null)
+          deleteTransaction.reset()
+          if (page !== undefined && page.items.length === 1 && filters.page > 1) {
+            setFilters((prev) => ({ ...prev, page: Math.max(1, prev.page - 1) }))
+          }
+        },
       },
-    })
+    )
   }
 
   const openCreate = () => {
@@ -781,7 +889,21 @@ export default function Transactions() {
                         )}
                       </td>
                       <td className="px-5 py-3 text-[15px] text-[#171B26]">
-                        {transaction.description ?? '—'}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>{transaction.description ?? '—'}</span>
+                          {transaction.installment_number !== null &&
+                            transaction.installment_total !== null && (
+                              <span className="rounded-full bg-[#E1E0FF] px-2 py-0.5 text-[11px] font-semibold text-[#4648D4]">
+                                Cuota {transaction.installment_number}/
+                                {transaction.installment_total}
+                              </span>
+                            )}
+                          {transaction.recurring_rule_id !== null && (
+                            <span className="rounded-full bg-[#6FFBBE]/40 px-2 py-0.5 text-[11px] font-semibold text-[#006C49]">
+                              Recurrente
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-5 py-3">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -880,6 +1002,18 @@ export default function Transactions() {
                           <span className="text-xs tabular-nums text-[#464554]">
                             {formatTransactionDate(transaction.transaction_date)}
                           </span>
+                          {transaction.installment_number !== null &&
+                            transaction.installment_total !== null && (
+                              <span className="rounded-full bg-[#E1E0FF] px-2 py-0.5 text-[10px] font-semibold text-[#4648D4]">
+                                Cuota {transaction.installment_number}/
+                                {transaction.installment_total}
+                              </span>
+                            )}
+                          {transaction.recurring_rule_id !== null && (
+                            <span className="rounded-full bg-[#6FFBBE]/40 px-2 py-0.5 text-[10px] font-semibold text-[#006C49]">
+                              Recurrente
+                            </span>
+                          )}
                           <AccountBadge
                             name={transaction.account.name}
                             iconKey={transaction.account.icon_key}
@@ -1002,6 +1136,7 @@ export default function Transactions() {
         <TransactionForm
           title={editing !== null ? 'Editar movimiento' : 'Nuevo movimiento'}
           submitLabel={editing !== null ? 'Guardar cambios' : 'Registrar movimiento'}
+          allowInstallments={editing === null}
           categories={formCategories}
           accounts={formAccounts}
           isPending={createTransaction.isPending || updateTransaction.isPending}
@@ -1059,7 +1194,7 @@ export default function Transactions() {
               {errorMessage(deleteTransaction.error)}
             </p>
           )}
-          <div className="mt-4 flex justify-end gap-2">
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
             <button
               type="button"
               onClick={closeDelete}
@@ -1067,13 +1202,27 @@ export default function Transactions() {
             >
               Cancelar
             </button>
+            {deleting.installment_group_id !== null && (
+              <button
+                type="button"
+                onClick={() => handleDelete('group')}
+                disabled={deleteTransaction.isPending || isDemo}
+                className="rounded-lg border border-[#BA1A1A] bg-white px-4 py-3 md:py-2 text-sm font-semibold text-[#BA1A1A] hover:bg-[#FFDAD6]/40 disabled:opacity-60"
+              >
+                Eliminar las {deleting.installment_total} cuotas
+              </button>
+            )}
             <button
               type="button"
-              onClick={handleDelete}
+              onClick={() => handleDelete('single')}
               disabled={deleteTransaction.isPending || isDemo}
               className="rounded-lg bg-[#BA1A1A] px-4 py-3 md:py-2 text-sm font-semibold text-white hover:bg-[#93000A] disabled:opacity-60"
             >
-              {deleteTransaction.isPending ? 'Eliminando…' : 'Eliminar'}
+              {deleteTransaction.isPending
+                ? 'Eliminando…'
+                : deleting.installment_group_id !== null
+                  ? 'Solo esta cuota'
+                  : 'Eliminar'}
             </button>
           </div>
         </Modal>
