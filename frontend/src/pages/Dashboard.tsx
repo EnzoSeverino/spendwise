@@ -55,7 +55,17 @@ export default function Dashboard() {
             Tus ingresos, gastos y ahorro del mes, de un vistazo.
           </p>
         </div>
-        <MonthSelector month={month} onChange={setMonth} />
+        <div className="flex flex-wrap items-center gap-3">
+          <MonthSelector month={month} onChange={setMonth} />
+          <button
+            type="button"
+            onClick={() => navigate('/transactions?new=1')}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-3 text-[14px] font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95 md:py-2.5"
+          >
+            <Plus size={18} aria-hidden="true" />
+            Nuevo movimiento
+          </button>
+        </div>
       </div>
 
       {empty ? (
@@ -68,23 +78,55 @@ export default function Dashboard() {
           </p>
           <button
             type="button"
-            onClick={() => navigate('/transactions')}
+            onClick={() => navigate('/transactions?new=1')}
             className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[#4648D4] px-4 py-3 text-[14px] md:py-2.5 font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95"
           >
-            <Plus size={18} />
+            <Plus size={18} aria-hidden="true" />
             Cargar mi primer movimiento
           </button>
         </div>
       ) : (
         <div className="mt-6 space-y-6">
-          {loading && <p className="text-sm text-[#464554]">Cargando el resumen del mes…</p>}
           {failed && (
-            <p
+            <div
               role="alert"
-              className="rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
+              className="flex items-center justify-between gap-3 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
             >
-              {errorMessage(firstError)}
-            </p>
+              <span>{errorMessage(firstError)}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (kpis.isError) void kpis.refetch()
+                  if (evolution.isError) void evolution.refetch()
+                  if (distribution.isError) void distribution.refetch()
+                }}
+                className="shrink-0 font-semibold underline hover:no-underline"
+              >
+                Reintentar
+              </button>
+            </div>
+          )}
+
+          {loading && kpiData === undefined && (
+            <div
+              className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 animate-pulse"
+              aria-busy="true"
+              aria-label="Cargando indicadores del mes"
+            >
+              {[0, 1, 2, 3].map((card) => (
+                <div
+                  key={card}
+                  className="rounded-xl border border-[#C7C4D7]/50 bg-white p-5 shadow-sm"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="h-4 w-28 rounded bg-[#EBEDFC]" />
+                    <div className="h-8 w-8 rounded-lg bg-[#EBEDFC]" />
+                  </div>
+                  <div className="mt-4 h-7 w-36 rounded bg-[#EBEDFC]" />
+                  <div className="mt-3 h-5 w-24 rounded-full bg-[#EBEDFC]" />
+                </div>
+              ))}
+            </div>
           )}
 
           {kpiData !== undefined && (
@@ -134,10 +176,13 @@ export default function Dashboard() {
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             <section className="flex flex-col rounded-xl border border-[#C7C4D7]/40 bg-white p-6 shadow-sm lg:col-span-8">
-              <h2 className="text-lg font-semibold text-[#171B26]">Evolución Mensual</h2>
+              <h2 className="font-display text-lg font-semibold text-[#171B26]">Evolución Mensual</h2>
               <p className="mt-1 text-[13px] text-[#464554]">
                 Comparativa de ingresos y gastos
               </p>
+              {evolution.isLoading && evolutionData === undefined && (
+                <div className="mt-4 h-52 w-full animate-pulse rounded-lg bg-[#F2F3FF] md:h-64" />
+              )}
               {evolutionData !== undefined && (
                 <div className="mt-4 flex-1">
                   <MonthlyEvolutionChart series={evolutionData.series} />
@@ -145,8 +190,15 @@ export default function Dashboard() {
               )}
             </section>
             <section className="flex flex-col rounded-xl border border-[#C7C4D7]/40 bg-white p-6 shadow-sm lg:col-span-4">
-              <h2 className="text-lg font-semibold text-[#171B26]">Gastos por Categoría</h2>
+              <h2 className="font-display text-lg font-semibold text-[#171B26]">Gastos por Categoría</h2>
               <p className="mt-1 text-[13px] text-[#464554]">Distribución de {monthLabel(month)}</p>
+              {distribution.isLoading && distributionData === undefined && (
+                <div className="mt-4 flex flex-col items-center gap-4 animate-pulse">
+                  <div className="h-44 w-44 rounded-full bg-[#F2F3FF]" />
+                  <div className="h-4 w-3/4 rounded bg-[#EBEDFC]" />
+                  <div className="h-4 w-2/3 rounded bg-[#EBEDFC]" />
+                </div>
+              )}
               {distributionData !== undefined && (
                 <div className="mt-4 flex-1">
                   <CategoryDonutChart

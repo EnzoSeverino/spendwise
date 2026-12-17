@@ -98,15 +98,36 @@ export default function Budgets() {
       </div>
 
       {budgets.isLoading && (
-        <p className="mt-6 text-sm text-[#464554]">Cargando presupuestos…</p>
+        <div
+          className="mt-6 space-y-4 rounded-2xl border border-[#C7C4D7]/40 bg-white p-6 shadow-sm animate-pulse"
+          aria-busy="true"
+          aria-label="Cargando presupuestos"
+        >
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="space-y-2">
+              <div className="flex justify-between">
+                <div className="h-4 w-36 rounded bg-[#EBEDFC]" />
+                <div className="h-4 w-28 rounded bg-[#EBEDFC]" />
+              </div>
+              <div className="h-2 w-full rounded-full bg-[#EBEDFC]" />
+            </div>
+          ))}
+        </div>
       )}
       {budgets.isError && (
-        <p
+        <div
           role="alert"
-          className="mt-6 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
+          className="mt-6 flex items-center justify-between gap-3 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
         >
-          {errorMessage(budgets.error)}
-        </p>
+          <span>{errorMessage(budgets.error)}</span>
+          <button
+            type="button"
+            onClick={() => budgets.refetch()}
+            className="shrink-0 font-semibold underline hover:no-underline"
+          >
+            Reintentar
+          </button>
+        </div>
       )}
 
       {budgets.data !== undefined && rows.length === 0 && (

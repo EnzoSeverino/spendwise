@@ -26,7 +26,7 @@ export function LatestTransactions({ month }: LatestTransactionsProps) {
   return (
     <section>
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-[#171B26]">Últimas Transacciones</h2>
+        <h2 className="font-display text-lg font-semibold text-[#171B26]">Últimas Transacciones</h2>
         <Link
           to="/transactions"
           className="text-[14px] font-semibold text-[#4648D4] hover:underline"
@@ -36,15 +36,35 @@ export function LatestTransactions({ month }: LatestTransactionsProps) {
       </div>
 
       {transactions.isLoading && (
-        <p className="mt-4 text-sm text-[#464554]">Cargando movimientos…</p>
+        <div className="mt-4 space-y-3 animate-pulse" aria-busy="true" aria-label="Cargando movimientos">
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="flex items-center justify-between gap-3 py-2">
+              <div className="flex items-center gap-3">
+                <div className="h-9 w-9 rounded-full bg-[#EBEDFC]" />
+                <div className="space-y-1.5">
+                  <div className="h-4 w-32 rounded bg-[#EBEDFC]" />
+                  <div className="h-3 w-20 rounded bg-[#EBEDFC]" />
+                </div>
+              </div>
+              <div className="h-4 w-20 rounded bg-[#EBEDFC]" />
+            </div>
+          ))}
+        </div>
       )}
       {transactions.isError && (
-        <p
+        <div
           role="alert"
-          className="mt-4 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
+          className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
         >
-          {errorMessage(transactions.error)}
-        </p>
+          <span>{errorMessage(transactions.error)}</span>
+          <button
+            type="button"
+            onClick={() => transactions.refetch()}
+            className="shrink-0 font-semibold underline hover:no-underline"
+          >
+            Reintentar
+          </button>
+        </div>
       )}
 
       {transactions.data !== undefined && items.length === 0 && (

@@ -8,7 +8,7 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/store'
 import { BrandLogo } from './BrandLogo'
@@ -42,6 +42,20 @@ export default function AppLayout() {
   const navigate = useNavigate()
   const [drawerOpen, setDrawerOpen] = useState(false)
 
+  useEffect(() => {
+    if (!drawerOpen) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDrawerOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = previousOverflow
+    }
+  }, [drawerOpen])
+
   const handleLogout = () => {
     endSession()
     navigate('/login', { replace: true })
@@ -53,7 +67,7 @@ export default function AppLayout() {
         <div className="flex h-20 items-center px-6">
           <BrandLogo theme="light" />
         </div>
-        <nav className="mt-2 space-y-1 px-3">
+        <nav aria-label="Navegación principal" className="mt-2 space-y-1 px-3">
           {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
@@ -84,7 +98,7 @@ export default function AppLayout() {
             title="Cerrar sesión"
             aria-label="Cerrar sesión"
           >
-            <LogOut size={18} />
+            <LogOut size={18} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -106,7 +120,7 @@ export default function AppLayout() {
           className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#F2F3FF]"
           aria-label="Abrir menú"
         >
-          <Menu size={22} />
+          <Menu size={22} aria-hidden="true" />
         </button>
         <BrandLogo size="sm" theme="light" />
         <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E1E0FF] text-sm font-semibold text-[#4648D4]">
@@ -118,11 +132,17 @@ export default function AppLayout() {
         <div className="fixed inset-0 z-40 lg:hidden">
           <button
             type="button"
+            tabIndex={-1}
             aria-label="Cerrar menú"
             onClick={() => setDrawerOpen(false)}
             className="sw-backdrop-in absolute inset-0 cursor-default bg-[#171B26]/40"
           />
-          <aside className="sw-drawer-in absolute inset-y-0 left-0 w-60 border-r border-[#C7C4D7]/40 shadow-lg">
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menú de navegación"
+            className="sw-drawer-in absolute inset-y-0 left-0 w-60 border-r border-[#C7C4D7]/40 shadow-lg"
+          >
             {sidebar}
           </aside>
         </div>

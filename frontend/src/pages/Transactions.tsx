@@ -1,5 +1,6 @@
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useAccounts } from '../api/accounts'
 import { useCategories, type CategoryType } from '../api/categories'
 import {
@@ -23,10 +24,26 @@ import { formatARS, formatTransactionDate } from '../lib/format'
 import { monthOptions } from '../lib/months'
 
 const TYPE_OPTIONS: { value: 'all' | 'income' | 'expense'; label: string }[] = [
-  { value: 'all', label: 'Todos' },
+  { value: 'all', label: 'Tipo: Todos' },
   { value: 'expense', label: 'Gasto' },
   { value: 'income', label: 'Ingreso' },
 ]
+
+function paginationItems(current: number, total: number): Array<number | 'ellipsis-left' | 'ellipsis-right'> {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, index) => index + 1)
+  }
+  const items: Array<number | 'ellipsis-left' | 'ellipsis-right'> = [1]
+  const start = Math.max(2, current - 1)
+  const end = Math.min(total - 1, current + 1)
+  if (start > 2) items.push('ellipsis-left')
+  for (let pageNumber = start; pageNumber <= end; pageNumber += 1) {
+    items.push(pageNumber)
+  }
+  if (end < total - 1) items.push('ellipsis-right')
+  items.push(total)
+  return items
+}
 
 const INITIAL_FILTERS: TransactionFilters = {
   page: 1,
@@ -282,7 +299,7 @@ function TransactionForm({
           <button
             type="submit"
             disabled={isPending || isDemo}
-            className="rounded-lg bg-[#6063EE] px-4 py-3 md:py-2 text-sm font-semibold text-white hover:bg-[#4A4DD4] disabled:opacity-60"
+            className="rounded-lg bg-[#4648D4] px-4 py-3 md:py-2 text-sm font-semibold text-white hover:bg-[#6063EE] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isPending ? 'Guardando…' : submitLabel}
           </button>
@@ -295,6 +312,7 @@ function TransactionForm({
 export default function Transactions() {
   const { user } = useAuth()
   const isDemo = user?.is_demo === true
+  const [searchParams, setSearchParams] = useSearchParams()
   const { data: accounts } = useAccounts()
   const { data: categories } = useCategories()
   const [filters, setFilters] = useState<TransactionFilters>(INITIAL_FILTERS)
@@ -307,6 +325,7 @@ export default function Transactions() {
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<Transaction | null>(null)
   const [deleting, setDeleting] = useState<Transaction | null>(null)
+  const isNewParam = searchParams.get('new') === '1'
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -326,6 +345,11 @@ export default function Transactions() {
     setEditing(null)
     createTransaction.reset()
     updateTransaction.reset()
+    if (searchParams.get('new') === '1') {
+      const next = new URLSearchParams(searchParams)
+      next.delete('new')
+      setSearchParams(next, { replace: true })
+    }
   }
 
   const closeDelete = () => {
@@ -397,21 +421,34 @@ export default function Transactions() {
 
   return (
     <section>
-      <h1 className="text-xl font-bold text-[#171B26]">Transacciones</h1>
-      <p className="mt-1 text-sm text-[#464554]">
+      <h1 className="font-display text-[28px] font-semibold tracking-[-0.015em] text-[#171B26] md:text-[36px] md:tracking-[-0.02em]">
+        Transacciones
+      </h1>
+      <p className="mt-1 text-[15px] text-[#464554]">
         Cada ingreso y gasto, con el detalle de cuándo, cuánto y en qué cuenta.
       </p>
 
       {accounts !== undefined && (
         <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {accounts.map((account) => (
-            <AccountSummaryCard key={account.id} account={account} />
+            <AccountSummaryCard
+              key={account.id}
+              account={account}
+              selected={filters.account_id === account.id}
+              onSelect={(selectedAccount) =>
+                setFilter({
+                  account_id: filters.account_id === selectedAccount.id ? null : selectedAccount.id,
+                })
+              }
+            />
           ))}
         </div>
       )}
 
       <div className="mt-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="text-base font-semibold text-[#171B26]">Historial de movimientos</h2>
+        <h2 className="font-display text-base font-semibold text-[#171B26]">
+          Historial de movimientos
+        </h2>
         <button
           type="button"
           onClick={openCreate}
@@ -419,21 +456,45 @@ export default function Transactions() {
           title={!canCreate ? 'Necesitás al menos una cuenta activa' : undefined}
           className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#4648D4] px-4 py-3 text-[14px] md:py-2.5 font-semibold text-white shadow-sm transition-all hover:bg-[#6063EE] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
         >
-          <Plus size={18} />
+          <Plus size={18} aria-hidden="true" />
           Nuevo movimiento
         </button>
       </div>
 
       {transactions.isLoading && (
-        <p className="mt-6 text-sm text-[#464554]">Cargando movimientos…</p>
+        <div
+          className="mt-6 space-y-3 rounded-xl border border-[#C7C4D7]/40 bg-white p-5 shadow-sm animate-pulse"
+          aria-busy="true"
+          aria-label="Cargando movimientos"
+        >
+          {[0, 1, 2, 3].map((row) => (
+            <div key={row} className="flex items-center justify-between gap-4 py-2">
+              <div className="flex items-center gap-3">
+                <div className="h-8 w-8 rounded-full bg-[#EBEDFC]" />
+                <div className="space-y-1.5">
+                  <div className="h-4 w-40 rounded bg-[#EBEDFC]" />
+                  <div className="h-3 w-24 rounded bg-[#EBEDFC]" />
+                </div>
+              </div>
+              <div className="h-4 w-24 rounded bg-[#EBEDFC]" />
+            </div>
+          ))}
+        </div>
       )}
       {transactions.isError && (
-        <p
+        <div
           role="alert"
-          className="mt-6 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
+          className="mt-6 flex items-center justify-between gap-3 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
         >
-          {errorMessage(transactions.error)}
-        </p>
+          <span>{errorMessage(transactions.error)}</span>
+          <button
+            type="button"
+            onClick={() => transactions.refetch()}
+            className="shrink-0 font-semibold underline hover:no-underline"
+          >
+            Reintentar
+          </button>
+        </div>
       )}
 
       {page !== undefined && (
@@ -470,7 +531,7 @@ export default function Transactions() {
               }
               className={SELECT_CLASSES}
             >
-              <option value="">Todas</option>
+              <option value="">Categoría: Todas</option>
               {(categories ?? []).map((category) => (
                 <option key={category.id} value={category.id}>
                   {category.name}
@@ -485,7 +546,7 @@ export default function Transactions() {
               }
               className={SELECT_CLASSES}
             >
-              <option value="">Todas</option>
+              <option value="">Cuenta: Todas</option>
               {(accounts ?? []).map((account) => (
                 <option key={account.id} value={account.id}>
                   {account.name}
@@ -500,7 +561,7 @@ export default function Transactions() {
               }
               className={SELECT_CLASSES}
             >
-              <option value="">Todos</option>
+              <option value="">Mes: Todos</option>
               {monthChoices.map((month) => (
                 <option key={month.value} value={month.value}>
                   {month.label}
@@ -508,6 +569,21 @@ export default function Transactions() {
               ))}
             </select>
           </div>
+
+          {(hasActiveFilters || searchInput !== '') && (
+            <div className="mt-2 flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchInput('')
+                  setFilters({ ...INITIAL_FILTERS })
+                }}
+                className="text-xs font-semibold text-[#4648D4] hover:underline"
+              >
+                Limpiar filtros
+              </button>
+            </div>
+          )}
 
           {page.total === 0 ? (
             hasActiveFilters ? (
@@ -547,7 +623,8 @@ export default function Transactions() {
           ) : (
             <div className="mt-4 overflow-hidden rounded-xl border border-[#C7C4D7]/40 bg-white shadow-sm">
               {/* Six-column table at md+ (§5.6). */}
-              <table className="hidden w-full md:table">
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full">
                 <thead>
                   <tr className="border-b border-[#C7C4D7]/30 bg-[#F2F3FF]/40">
                     <th className="px-5 py-3.5 text-left text-[12px] font-medium uppercase tracking-wider text-[#464554]">
@@ -637,6 +714,7 @@ export default function Transactions() {
                   ))}
                 </tbody>
               </table>
+              </div>
 
               {/* Stacked rows below 768px (§7.2). */}
               <div className="divide-y divide-[#C7C4D7]/20 px-4 md:hidden">
@@ -714,7 +792,7 @@ export default function Transactions() {
                   Mostrando {page.total === 0 ? 0 : (page.page - 1) * page.page_size + 1}–
                   {Math.min(page.page * page.page_size, page.total)} de {page.total} movimientos
                 </p>
-                <nav aria-label="Paginación" className="flex items-center gap-1">
+                <nav aria-label="Paginación" className="flex flex-wrap items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setFilters((prev) => ({ ...prev, page: prev.page - 1 }))}
@@ -723,22 +801,32 @@ export default function Transactions() {
                   >
                     Anterior
                   </button>
-                  {Array.from({ length: totalPages }, (_, index) => index + 1).map((number) => (
-                    <button
-                      key={number}
-                      type="button"
-                      onClick={() => setFilters((prev) => ({ ...prev, page: number }))}
-                      aria-label={`Página ${number}`}
-                      aria-current={number === page.page ? 'page' : undefined}
-                      className={`flex h-11 w-11 items-center justify-center md:h-8 md:w-8 rounded-lg text-sm font-medium tabular-nums ${
-                        number === page.page
-                          ? 'bg-[#4648D4] text-white'
-                          : 'text-[#464554] hover:bg-[#F2F3FF]'
-                      }`}
-                    >
-                      {number}
-                    </button>
-                  ))}
+                  {paginationItems(page.page, totalPages).map((item) =>
+                    typeof item === 'string' ? (
+                      <span
+                        key={item}
+                        aria-hidden="true"
+                        className="px-1.5 text-sm text-[#464554]"
+                      >
+                        …
+                      </span>
+                    ) : (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => setFilters((prev) => ({ ...prev, page: item }))}
+                        aria-label={`Página ${item}`}
+                        aria-current={item === page.page ? 'page' : undefined}
+                        className={`flex h-11 w-11 items-center justify-center md:h-8 md:w-8 rounded-lg text-sm font-medium tabular-nums ${
+                          item === page.page
+                            ? 'bg-[#4648D4] text-white'
+                            : 'text-[#464554] hover:bg-[#F2F3FF]'
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    ),
+                  )}
                   <button
                     type="button"
                     onClick={() => setFilters((prev) => ({ ...prev, page: prev.page + 1 }))}
@@ -754,7 +842,7 @@ export default function Transactions() {
         </>
       )}
 
-      {((creating && canCreate) || editing !== null) && (
+      {(((creating || isNewParam) && canCreate) || editing !== null) && (
         <TransactionForm
           title={editing !== null ? 'Editar movimiento' : 'Nuevo movimiento'}
           submitLabel={editing !== null ? 'Guardar cambios' : 'Registrar movimiento'}

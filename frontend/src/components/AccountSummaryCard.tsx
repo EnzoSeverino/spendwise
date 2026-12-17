@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { type Account, type AccountType } from '../api/accounts'
 import { EntityLogo } from './EntityLogo'
 import { formatARS } from '../lib/format'
@@ -12,19 +12,42 @@ export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
 
 interface AccountSummaryCardProps {
   account: Account
+  selected?: boolean
   onSelect?: (account: Account) => void
   /** Trailing header slot (e.g. the edit/delete actions on the Cuentas screen). */
   children?: ReactNode
 }
 
 /** Shared account card (DESIGN.md §5.3): identity, type, and current balance. */
-export function AccountSummaryCard({ account, onSelect, children }: AccountSummaryCardProps) {
+export function AccountSummaryCard({
+  account,
+  selected = false,
+  onSelect,
+  children,
+}: AccountSummaryCardProps) {
+  const negative = account.current_balance < 0
+  const selectable = onSelect !== undefined
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (!selectable) return
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      onSelect(account)
+    }
+  }
+
   return (
     <article
-      onClick={onSelect !== undefined ? () => onSelect(account) : undefined}
-      className={`rounded-xl border border-[#C7C4D7]/40 bg-white p-4 shadow-sm ${
-        onSelect !== undefined ? 'cursor-pointer hover:border-[#4648D4]' : ''
-      }`}
+      onClick={selectable ? () => onSelect(account) : undefined}
+      onKeyDown={selectable ? handleKeyDown : undefined}
+      role={selectable ? 'button' : undefined}
+      tabIndex={selectable ? 0 : undefined}
+      aria-pressed={selectable ? selected : undefined}
+      className={`rounded-xl border bg-white p-4 shadow-sm transition-colors ${
+        selected
+          ? 'border-[#4648D4] ring-2 ring-[#4648D4]/15'
+          : 'border-[#C7C4D7]/40'
+      } ${selectable ? 'cursor-pointer hover:border-[#4648D4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]' : ''}`}
     >
       <div className="flex items-start gap-2.5">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F2F3FF]">
@@ -36,8 +59,12 @@ export function AccountSummaryCard({ account, onSelect, children }: AccountSumma
         </div>
         {children}
       </div>
-      <p className="mt-3 whitespace-nowrap font-display text-2xl font-bold tabular-nums text-[#171B26]">
-        $ {formatARS(account.current_balance)}
+      <p
+        className={`mt-3 whitespace-nowrap font-display text-2xl font-bold tabular-nums ${
+          negative ? 'text-[#BA1A1A]' : 'text-[#171B26]'
+        }`}
+      >
+        {negative ? '- ' : ''}$ {formatARS(Math.abs(account.current_balance))}
       </p>
     </article>
   )

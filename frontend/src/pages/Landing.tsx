@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { apiFetch } from '../api/client'
 import { useAuth, type TokenEnvelope } from '../auth/store'
 import { errorMessage } from '../lib/errors'
+import { useSlowLoading } from '../lib/useSlowLoading'
 import { LandingCtaBanner } from '../components/landing/LandingCtaBanner'
 import { LandingCategories } from '../components/landing/LandingCategories'
 import { LandingFooter } from '../components/landing/LandingFooter'
@@ -25,11 +26,14 @@ export default function Landing() {
     },
   })
 
+  const isSlowDemo = useSlowLoading(demoMutation.isPending)
+
   // Inline, no navigation: the page stays put until the demo entry succeeds (D5).
   const demoError = demoMutation.isError ? errorMessage(demoMutation.error) : null
   const demoProps = {
     onDemo: () => demoMutation.mutate(),
     isPending: demoMutation.isPending,
+    isSlow: isSlowDemo,
     error: demoError,
   }
 

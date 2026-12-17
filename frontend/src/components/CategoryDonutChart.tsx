@@ -1,4 +1,4 @@
-import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts'
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip, type TooltipContentProps } from 'recharts'
 import type { CategoryDistributionItem } from '../api/dashboard'
 import { formatARS } from '../lib/format'
 import { usePrefersReducedMotion } from '../lib/motion'
@@ -6,8 +6,23 @@ import { usePrefersReducedMotion } from '../lib/motion'
 /** Ordered §2.6 segment palette; slices beyond the eighth wrap around. */
 const PALETTE = ['#4648D4', '#6B38D4', '#00885D', '#8455EF', '#C0C1FF', '#4EDEA3', '#F59E0B', '#94A3B8']
 
+const PERCENT_FORMATTER = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 })
+
 function formatPercentage(percentage: number): string {
-  return `${new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 }).format(percentage)}%`
+  return `${PERCENT_FORMATTER.format(percentage)}%`
+}
+
+function DonutTooltip({ active, payload }: TooltipContentProps) {
+  if (!active || payload === undefined || payload.length === 0) return null
+  const item = payload[0].payload as CategoryDistributionItem
+  return (
+    <div className="sw-popover-in rounded-lg bg-[#2C303B] px-3 py-2 shadow-lg">
+      <p className="text-[12px] font-semibold text-[#EEF0FF]">{item.name}</p>
+      <p className="mt-1 text-[12px] tabular-nums text-[#C0C1FF]">
+        $ {formatARS(item.amount)} ({formatPercentage(item.percentage)})
+      </p>
+    </div>
+  )
 }
 
 interface CategoryDonutChartProps {
@@ -49,6 +64,7 @@ export function CategoryDonutChart({ items, total }: CategoryDonutChartProps) {
                     <Cell key={item.category_id} fill={PALETTE[index % PALETTE.length]} />
                   ))}
                 </Pie>
+                <Tooltip content={DonutTooltip} />
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
@@ -74,8 +90,9 @@ export function CategoryDonutChart({ items, total }: CategoryDonutChartProps) {
                 />
                 <span className="truncate text-[12px] font-medium text-[#171B26]">{item.name}</span>
               </span>
-              <span className="shrink-0 text-[12px] font-semibold tabular-nums text-[#464554]">
-                {formatPercentage(item.percentage)}
+              <span className="shrink-0 whitespace-nowrap text-[12px] tabular-nums text-[#464554]">
+                <span className="font-medium text-[#171B26]">$ {formatARS(item.amount)}</span>{' '}
+                <span className="font-semibold">· {formatPercentage(item.percentage)}</span>
               </span>
             </div>
           ))}

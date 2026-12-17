@@ -148,7 +148,7 @@ export function BudgetFormModal({
           <button
             type="submit"
             disabled={isPending || isDemo}
-            className="rounded-lg bg-[#6063EE] px-4 py-3 md:py-2 text-sm font-semibold text-white hover:bg-[#4A4DD4] disabled:opacity-60"
+            className="rounded-lg bg-[#4648D4] px-4 py-3 md:py-2 text-sm font-semibold text-white hover:bg-[#6063EE] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isPending ? 'Guardando…' : editing ? 'Guardar cambios' : 'Crear presupuesto'}
           </button>

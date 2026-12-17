@@ -66,7 +66,7 @@ function AccountForm({
         )}
 
         <div>
-          <label htmlFor="account-name" className="block text-sm font-medium text-slate-700">
+          <label htmlFor="account-name" className="block text-sm font-medium text-[#171B26]">
             Nombre
           </label>
           <input
@@ -75,19 +75,19 @@ function AccountForm({
             required
             value={name}
             onChange={(event) => setName(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 md:py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
+            className="mt-1 w-full rounded-lg border border-[#C7C4D7]/50 bg-white px-3 py-3 text-[14px] text-[#171B26] focus:border-[#6366F1] focus:outline-none focus:ring-[3px] focus:ring-[#6366F1]/15 md:py-2"
           />
         </div>
 
         <div>
-          <label htmlFor="account-type" className="block text-sm font-medium text-slate-700">
+          <label htmlFor="account-type" className="block text-sm font-medium text-[#171B26]">
             Tipo
           </label>
           <select
             id="account-type"
             value={type}
             onChange={(event) => setType(event.target.value as AccountType)}
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-3 md:py-2 text-slate-900 focus:border-[#6063EE] focus:outline-none"
+            className="mt-1 w-full rounded-lg border border-[#C7C4D7]/50 bg-white py-3 pl-3 pr-9 text-[14px] text-[#171B26] focus:border-[#6366F1] focus:outline-none focus:ring-[3px] focus:ring-[#6366F1]/15 md:py-2"
           >
             {ACCOUNT_TYPES.map((option) => (
               <option key={option} value={option}>
@@ -98,8 +98,8 @@ function AccountForm({
         </div>
 
         <fieldset>
-          <legend className="block text-sm font-medium text-slate-700">Ícono</legend>
-          <div className="mt-2 grid grid-cols-6 gap-2">
+          <legend className="block text-sm font-medium text-[#171B26]">Ícono</legend>
+          <div className="mt-2 grid grid-cols-5 gap-2 sm:grid-cols-6">
             {ACCOUNT_ICON_KEYS.map((key) => (
               <button
                 key={key}
@@ -120,11 +120,11 @@ function AccountForm({
         </fieldset>
 
         <div>
-          <label htmlFor="account-balance" className="block text-sm font-medium text-slate-700">
+          <label htmlFor="account-balance" className="block text-sm font-medium text-[#171B26]">
             Saldo inicial
           </label>
-          <div className="mt-1 flex items-center rounded-lg border border-slate-300 focus-within:border-[#6063EE]">
-            <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-slate-500">ARS $</span>
+          <div className="mt-1 flex items-center rounded-lg border border-[#C7C4D7]/50 bg-white focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
+            <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">ARS $</span>
             <input
               id="account-balance"
               type="number"
@@ -134,7 +134,7 @@ function AccountForm({
               required
               value={balance}
               onChange={(event) => setBalance(event.target.value)}
-              className="w-full rounded-lg border-0 px-2 py-3 tabular-nums text-slate-900 focus:outline-none md:py-2"
+              className="w-full rounded-lg border-0 bg-transparent px-2 py-3 text-[14px] tabular-nums text-[#171B26] focus:outline-none md:py-2"
             />
           </div>
         </div>
@@ -150,7 +150,7 @@ function AccountForm({
           <button
             type="submit"
             disabled={isPending || isDemo}
-            className="rounded-lg bg-[#6063EE] px-4 py-3 md:py-2 text-sm font-semibold text-white hover:bg-[#4A4DD4] disabled:opacity-60"
+            className="rounded-lg bg-[#4648D4] px-4 py-3 md:py-2 text-sm font-semibold text-white hover:bg-[#6063EE] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isPending ? 'Guardando…' : submitLabel}
           </button>
@@ -163,7 +163,7 @@ function AccountForm({
 export default function Accounts() {
   const { user } = useAuth()
   const isDemo = user?.is_demo === true
-  const { data: accounts, isLoading, isError, error } = useAccounts()
+  const { data: accounts, isLoading, isError, error, refetch } = useAccounts()
   const createAccount = useCreateAccount()
   const updateAccount = useUpdateAccount()
   const deleteAccount = useDeleteAccount()
@@ -210,8 +210,10 @@ export default function Accounts() {
 
   return (
     <section>
-      <h1 className="text-xl font-bold text-[#171B26]">Cuentas</h1>
-      <p className="mt-1 text-sm text-[#464554]">
+      <h1 className="font-display text-[28px] font-semibold tracking-[-0.015em] text-[#171B26] md:text-[36px] md:tracking-[-0.02em]">
+        Cuentas
+      </h1>
+      <p className="mt-1 text-[15px] text-[#464554]">
         Dónde vive tu dinero: cada movimiento se origina o termina en una cuenta.
       </p>
 
@@ -235,11 +237,40 @@ export default function Accounts() {
         </div>
       )}
 
-      {isLoading && <p className="mt-6 text-sm text-[#464554]">Cargando cuentas…</p>}
+      {isLoading && (
+        <div
+          className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 animate-pulse"
+          aria-busy="true"
+          aria-label="Cargando cuentas"
+        >
+          {[0, 1, 2].map((card) => (
+            <div key={card} className="h-[136px] rounded-xl border border-[#C7C4D7]/40 bg-white p-4 shadow-sm">
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 rounded-lg bg-[#EBEDFC]" />
+                <div className="space-y-1.5">
+                  <div className="h-4 w-24 rounded bg-[#EBEDFC]" />
+                  <div className="h-3 w-16 rounded bg-[#EBEDFC]" />
+                </div>
+              </div>
+              <div className="mt-5 h-6 w-28 rounded bg-[#EBEDFC]" />
+            </div>
+          ))}
+        </div>
+      )}
       {isError && (
-        <p role="alert" className="mt-6 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]">
-          {errorMessage(error)}
-        </p>
+        <div
+          role="alert"
+          className="mt-6 flex items-center justify-between gap-3 rounded-lg border border-[#FFDAD6] bg-[#FFDAD6]/40 px-3 py-2 text-sm text-[#BA1A1A]"
+        >
+          <span>{errorMessage(error)}</span>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="shrink-0 font-semibold underline hover:no-underline"
+          >
+            Reintentar
+          </button>
+        </div>
       )}
 
       {accounts !== undefined && (

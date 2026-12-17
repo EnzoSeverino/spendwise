@@ -6,11 +6,12 @@ const MICRO_BADGES = ['100% gratuito', 'Sin tarjeta de crédito', 'Control en AR
 interface LandingHeroProps {
   onDemo: () => void
   isPending: boolean
+  isSlow: boolean
   error: string | null
 }
 
 /** §6.1.2: dark hero with glows, gradient headline, CTAs and micro-badges. */
-export function LandingHero({ onDemo, isPending, error }: LandingHeroProps) {
+export function LandingHero({ onDemo, isPending, isSlow, error }: LandingHeroProps) {
   return (
     <section className="relative overflow-hidden bg-[#0B0F19] pt-20 pb-28 md:pb-48">
       <div
@@ -60,6 +61,15 @@ export function LandingHero({ onDemo, isPending, error }: LandingHeroProps) {
             {isPending ? 'Entrando…' : 'Probar Demo'}
           </button>
         </div>
+
+        {isSlow && (
+          <p
+            role="status"
+            className="mx-auto mt-4 max-w-xl rounded-lg border border-[#767586]/40 bg-[#2C303B]/70 px-4 py-2.5 text-center text-[13px] text-[#C7C4D7]"
+          >
+            Iniciando el servidor, esto puede demorar unos segundos la primera vez…
+          </p>
+        )}
 
         {error !== null && (
           <p

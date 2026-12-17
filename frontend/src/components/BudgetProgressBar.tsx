@@ -29,12 +29,14 @@ const ALERT_PILL_CLASSES: Record<'warning' | 'exceeded', string> = {
   exceeded: 'bg-[#FFDAD6] text-[#93000A]',
 }
 
+const PERCENT_FORMATTER = new Intl.NumberFormat('es-AR', {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 1,
+})
+
 /** es-AR percentage like `85` / `81,7` (the pill adds `% alcanzado`). */
 function formatPercentage(value: number): string {
-  return new Intl.NumberFormat('es-AR', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 1,
-  }).format(value)
+  return PERCENT_FORMATTER.format(value)
 }
 
 interface BudgetProgressBarProps {
@@ -76,7 +78,14 @@ export function BudgetProgressBar({ budget }: BudgetProgressBarProps) {
           / $ {formatARS(limit_amount)}
         </p>
       </div>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-[#EBEDFC]">
+      <div
+        role="progressbar"
+        aria-valuenow={Math.round(percentage)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={`Presupuesto de ${category.name}: ${formatPercentage(percentage)}% usado`}
+        className="h-2 w-full overflow-hidden rounded-full bg-[#EBEDFC]"
+      >
         <div
           className="h-full rounded-full transition-all duration-300 motion-reduce:transition-none"
           style={{

@@ -19,12 +19,15 @@ from app.core.errors import unauthorized
 from app.models.user import User
 
 ALGORITHM = "HS256"
+BCRYPT_ROUNDS = 12
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+    return bcrypt.hashpw(
+        password.encode("utf-8"), bcrypt.gensalt(rounds=BCRYPT_ROUNDS)
+    ).decode("utf-8")
 
 
 def verify_password(password: str, password_hash: str) -> bool:

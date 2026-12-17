@@ -30,14 +30,16 @@ function VariationPill({ variation, favorableDirection }: Extract<KpiFooter, { k
     return <p className={`${PILL_BASE} ${PILL_NEUTRAL}`}>Sin datos mes ant.</p>
   }
   if (variation === 0) {
-    return <p className={`${PILL_BASE} ${PILL_NEUTRAL}`}>{formatVariation(variation)}%</p>
+    return (
+      <p className={`${PILL_BASE} ${PILL_NEUTRAL}`}>{formatVariation(variation)}% vs mes anterior</p>
+    )
   }
   const favorable =
     (favorableDirection === 'up' && variation > 0) ||
     (favorableDirection === 'down' && variation < 0)
   return (
     <p className={`${PILL_BASE} ${favorable ? PILL_FAVORABLE : PILL_UNFAVORABLE}`}>
-      {formatVariation(variation)}%
+      {formatVariation(variation)}% vs mes anterior
     </p>
   )
 }
