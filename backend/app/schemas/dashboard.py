@@ -6,6 +6,7 @@ Amounts are two-decimal strings via the house ``@field_serializer`` pattern
 """
 
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, field_serializer
@@ -67,3 +68,32 @@ class CategoryDistributionItem(BaseModel):
 class DashboardCategoryDistributionOut(BaseModel):
     month: str
     items: list[CategoryDistributionItem]
+
+
+InsightTone = Literal["positive", "warning", "alert", "info"]
+InsightKind = Literal[
+    "category_spike",
+    "category_drop",
+    "budget_pace",
+    "savings_rate",
+    "top_category",
+]
+
+
+class DashboardInsight(BaseModel):
+    id: str
+    kind: InsightKind
+    tone: InsightTone
+    title: str
+    description: str
+    amount: Decimal | None = None
+    percentage: float | None = None
+
+    @field_serializer("amount")
+    def serialize_amount(self, value: Decimal | None) -> str | None:
+        return f"{value:.2f}" if value is not None else None
+
+
+class DashboardInsightsOut(BaseModel):
+    month: str
+    items: list[DashboardInsight]

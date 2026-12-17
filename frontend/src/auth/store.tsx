@@ -15,6 +15,7 @@ export interface User {
   id: string
   full_name: string
   email: string
+  avatar_url?: string | null
   is_demo: boolean
 }
 
@@ -46,6 +47,7 @@ interface AuthContextValue {
   bootstrapError: string | null
   retryBootstrap: () => void
   startSession: (envelope: TokenEnvelope) => void
+  updateSession: (envelope: TokenEnvelope) => void
   endSession: () => void
 }
 
@@ -70,6 +72,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     [queryClient],
   )
+
+  const updateSession = useCallback((envelope: TokenEnvelope) => {
+    sessionVersionRef.current += 1
+    setToken(envelope.access_token)
+    setUser(envelope.user)
+    setBootstrapError(null)
+    setStatus('authenticated')
+  }, [])
 
   const endSession = useCallback(() => {
     sessionVersionRef.current += 1
@@ -150,8 +160,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [bootstrapAttempt, queryClient])
 
   const value = useMemo(
-    () => ({ user, status, bootstrapError, retryBootstrap, startSession, endSession }),
-    [user, status, bootstrapError, retryBootstrap, startSession, endSession],
+    () => ({
+      user,
+      status,
+      bootstrapError,
+      retryBootstrap,
+      startSession,
+      updateSession,
+      endSession,
+    }),
+    [user, status, bootstrapError, retryBootstrap, startSession, updateSession, endSession],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

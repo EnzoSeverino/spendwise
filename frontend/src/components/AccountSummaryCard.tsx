@@ -52,8 +52,8 @@ export function AccountSummaryCard({
       } ${selectable ? 'cursor-pointer hover:border-[#4648D4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]' : ''}`}
     >
       <div className="flex items-start gap-2.5">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F2F3FF]">
-          <EntityLogo iconKey={account.icon_key} size={20} />
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#F2F3FF]">
+          <EntityLogo iconKey={account.icon_key} size={26} />
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-[#171B26]">{account.name}</p>

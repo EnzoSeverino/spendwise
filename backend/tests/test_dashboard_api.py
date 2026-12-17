@@ -755,3 +755,70 @@ async def test_transfers_do_not_distort_kpis_evolution_or_distribution(
     assert dist_res.status_code == 200
     assert len(dist_res.json()["items"]) == 1
     assert dist_res.json()["items"][0]["amount"] == "400.00"
+
+
+# --- automatic SQL insights (v2) --------------------------------------------
+
+
+async def test_insights_detect_category_spike_and_savings_rate(
+    client: httpx.AsyncClient,
+) -> None:
+    token, _ = await _register(client, "ana@example.com")
+    account_id = await _create_account(client, token)
+    income_id = await _category_id(client, token, "Sueldo")
+    food_id = await _category_id(client, token, "Alimentación")
+
+    for prior_date in ("2026-09-10", "2026-10-10", "2026-11-10"):
+        await _insert_movement(
+            client,
+            token,
+            account_id=account_id,
+            category_id=food_id,
+            movement_type="expense",
+            amount="100.00",
+            transaction_date=prior_date,
+        )
+
+    await _insert_movement(
+        client,
+        token,
+        account_id=account_id,
+        category_id=food_id,
+        movement_type="expense",
+        amount="200.00",
+        transaction_date="2026-12-05",
+    )
+    await _insert_movement(
+        client,
+        token,
+        account_id=account_id,
+        category_id=income_id,
+        movement_type="income",
+        amount="500.00",
+        transaction_date="2026-12-01",
+    )
+
+    response = await client.get(
+        "/api/dashboard/insights",
+        params={"month": "2026-12"},
+        headers=_auth(token),
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["month"] == "2026-12"
+    by_kind = {item["kind"]: item for item in body["items"]}
+    assert "category_spike" in by_kind
+    assert by_kind["category_spike"]["percentage"] == 100.0
+    assert "Alimentación" in by_kind["category_spike"]["description"]
+    assert "savings_rate" in by_kind
+    assert by_kind["savings_rate"]["percentage"] == 60.0
+
+    # Demo token can also read insights.
+    demo_token = (await client.post("/api/auth/demo")).json()["access_token"]
+    today = date.today()
+    demo_res = await client.get(
+        "/api/dashboard/insights",
+        params={"month": f"{today.year:04d}-{today.month:02d}"},
+        headers=_auth(demo_token),
+    )
+    assert demo_res.status_code == 200

@@ -80,6 +80,45 @@ export interface DashboardCategoryDistribution {
   items: CategoryDistributionItem[]
 }
 
+export type InsightTone = 'positive' | 'warning' | 'alert' | 'info'
+
+export type InsightKind =
+  | 'category_spike'
+  | 'category_drop'
+  | 'budget_pace'
+  | 'savings_rate'
+  | 'top_category'
+
+interface DashboardInsightPayload {
+  id: string
+  kind: InsightKind
+  tone: InsightTone
+  title: string
+  description: string
+  amount: string | null
+  percentage: number | null
+}
+
+interface DashboardInsightsPayload {
+  month: string
+  items: DashboardInsightPayload[]
+}
+
+export interface DashboardInsight {
+  id: string
+  kind: InsightKind
+  tone: InsightTone
+  title: string
+  description: string
+  amount: number | null
+  percentage: number | null
+}
+
+export interface DashboardInsights {
+  month: string
+  items: DashboardInsight[]
+}
+
 function toDashboardKpis(payload: DashboardKpisPayload): DashboardKpis {
   // Same keys as the JSON: only the amounts convert (the `toTransaction` precedent).
   return {
@@ -108,6 +147,16 @@ function toDashboardCategoryDistribution(
   return {
     month: payload.month,
     items: payload.items.map((item) => ({ ...item, amount: Number(item.amount) })),
+  }
+}
+
+function toDashboardInsights(payload: DashboardInsightsPayload): DashboardInsights {
+  return {
+    month: payload.month,
+    items: payload.items.map((item) => ({
+      ...item,
+      amount: item.amount !== null ? Number(item.amount) : null,
+    })),
   }
 }
 
@@ -142,6 +191,18 @@ export function useDashboardCategoryDistribution(month: string) {
           `/dashboard/expenses-by-category?month=${month}`,
           { signal },
         ),
+      ),
+  })
+}
+
+export function useDashboardInsights(month: string) {
+  return useQuery({
+    queryKey: ['dashboard', 'insights', month],
+    queryFn: async ({ signal }) =>
+      toDashboardInsights(
+        await apiFetch<DashboardInsightsPayload>(`/dashboard/insights?month=${month}`, {
+          signal,
+        }),
       ),
   })
 }

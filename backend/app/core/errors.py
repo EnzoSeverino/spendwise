@@ -219,6 +219,14 @@ def invalid_credentials() -> AppError:
     )
 
 
+def invalid_current_password() -> AppError:
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "INVALID_CURRENT_PASSWORD",
+        "La contraseña actual es incorrecta",
+    )
+
+
 def unauthorized() -> AppError:
     return AppError(status.HTTP_401_UNAUTHORIZED, "UNAUTHORIZED", "No autorizado")
 
@@ -288,6 +296,7 @@ __all__: list[str] = [
     "email_already_registered",
     "error_envelope",
     "invalid_credentials",
+    "invalid_current_password",
     "register_error_handlers",
     "transaction_account_inactive",
     "transaction_category_inactive",

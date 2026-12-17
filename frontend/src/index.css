@@ -19,6 +19,22 @@
     --tw-ring-shadow: 0 0 0 4px #6366f1;
     box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #6366f1;
   }
+
+  .sw-inner-input:focus-visible {
+    outline: none !important;
+    box-shadow: none !important;
+  }
+}
+
+.sw-field-group {
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+.sw-field-group:focus-within {
+  transform: translateY(-1px);
 }
 
 @keyframes sw-fade-up {
@@ -97,6 +113,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sw-field-group:focus-within {
+    transform: none;
+  }
   .sw-fade-up,
   .sw-preview-in,
   .sw-backdrop-in,

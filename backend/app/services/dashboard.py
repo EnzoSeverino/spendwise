@@ -6,20 +6,25 @@ month-window predicate over the indexed ``(user_id, transaction_date)``, the
 ``GROUP BY`` query per aggregate. The router stays a thin HTTP edge.
 """
 
+import math
 import uuid
-from datetime import date
+from calendar import monthrange
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import case, func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
+from app.models.budget import Budget
 from app.models.category import Category
 from app.models.transaction import Transaction
 from app.schemas.dashboard import (
     CategoryDistributionItem,
     DashboardCategoryDistributionOut,
     DashboardEvolutionOut,
+    DashboardInsight,
+    DashboardInsightsOut,
     DashboardKpisOut,
     EvolutionPoint,
 )
@@ -280,3 +285,203 @@ async def expenses_by_category(
         for category_id, name, color, icon_key, amount in rows
     ]
     return DashboardCategoryDistributionOut(month=month, items=items)
+
+
+def _shift_month(month: str, delta: int) -> str:
+    year, month_number = (int(part) for part in month.split("-"))
+    month_index = month_number - 1 + delta
+    return f"{year + month_index // 12:04d}-{month_index % 12 + 1:02d}"
+
+
+def _argentina_today() -> date:
+    return datetime.now(timezone(timedelta(hours=-3))).date()
+
+
+_TONE_PRIORITY = {"alert": 0, "warning": 1, "positive": 2, "info": 3}
+
+
+async def insights(session: AsyncSession, user_id: uuid.UUID, month: str) -> DashboardInsightsOut:
+    """Deterministic SQL-driven spending insights and projections for ``month``."""
+    start = month_start(month)
+    end = next_month_start(month)
+    baseline_start = month_start(_shift_month(month, -3))
+
+    month_key = func.to_char(Transaction.transaction_date, literal_column("'YYYY-MM'"))
+    rows = list(
+        await session.execute(
+            select(
+                Category.id,
+                Category.name,
+                month_key.label("month_key"),
+                func.sum(Transaction.amount),
+            )
+            .join(Category, Transaction.category_id == Category.id)
+            .where(
+                Transaction.user_id == user_id,
+                Transaction.type == "expense",
+                Transaction.transaction_date >= baseline_start,
+                Transaction.transaction_date < end,
+            )
+            .group_by(Category.id, Category.name, month_key)
+        )
+    )
+
+    current_by_cat: dict[uuid.UUID, tuple[str, Decimal]] = {}
+    prior_by_cat: dict[uuid.UUID, tuple[str, Decimal]] = {}
+    prior_months: set[str] = set()
+
+    for category_id, name, row_month, amount in rows:
+        if row_month == month:
+            current_by_cat[category_id] = (name, amount)
+        else:
+            prior_months.add(row_month)
+            prev_total = prior_by_cat.get(category_id, (name, ZERO))[1]
+            prior_by_cat[category_id] = (name, prev_total + amount)
+
+    candidates: list[DashboardInsight] = []
+
+    if prior_months and current_by_cat:
+        divisor = Decimal(len(prior_months))
+        period_label = (
+            "del mes pasado"
+            if len(prior_months) == 1
+            else f"de los últimos {len(prior_months)} meses"
+        )
+        best_spike: tuple[float, str, Decimal, Decimal] | None = None
+        best_drop: tuple[float, str, Decimal, Decimal] | None = None
+
+        for category_id, (name, current_amt) in current_by_cat.items():
+            prior_sum = prior_by_cat.get(category_id, (name, ZERO))[1]
+            if prior_sum <= ZERO:
+                continue
+            avg = prior_sum / divisor
+            pct = round(float((current_amt - avg) / avg * 100), 1)
+            if pct >= 20.0 and (best_spike is None or pct > best_spike[0]):
+                best_spike = (pct, name, current_amt, current_amt - avg)
+            if pct <= -20.0 and (best_drop is None or pct < best_drop[0]):
+                best_drop = (pct, name, current_amt, avg - current_amt)
+
+        if best_spike is not None:
+            pct, name, _, diff = best_spike
+            candidates.append(
+                DashboardInsight(
+                    id=f"spike-{month}",
+                    kind="category_spike",
+                    tone="warning",
+                    title=f"Subió el gasto en {name}",
+                    description=(
+                        f"Este mes gastaste {pct:g}% más en {name} que tu promedio {period_label}."
+                    ),
+                    amount=diff.quantize(Decimal("0.01")),
+                    percentage=pct,
+                )
+            )
+        if best_drop is not None:
+            pct, name, _, saved = best_drop
+            abs_pct = abs(pct)
+            candidates.append(
+                DashboardInsight(
+                    id=f"drop-{month}",
+                    kind="category_drop",
+                    tone="positive",
+                    title=f"Bajaste gastos en {name}",
+                    description=(
+                        f"Llevás {abs_pct:g}% menos en {name} respecto "
+                        f"a tu promedio {period_label}."
+                    ),
+                    amount=saved.quantize(Decimal("0.01")),
+                    percentage=abs_pct,
+                )
+            )
+
+    today = _argentina_today()
+    year, month_number = (int(part) for part in month.split("-"))
+    days_in_month = monthrange(year, month_number)[1]
+    if month == f"{today.year:04d}-{today.month:02d}" and 3 <= today.day < days_in_month:
+        budget_rows = list(
+            await session.execute(
+                select(Budget, Category)
+                .join(Category, Budget.category_id == Category.id)
+                .where(
+                    Budget.user_id == user_id,
+                    Budget.year == year,
+                    Budget.month == month_number,
+                    Category.is_active.is_(True),
+                )
+            )
+        )
+        earliest_breach: tuple[int, str, Decimal] | None = None
+        for budget, category in budget_rows:
+            spent = current_by_cat.get(category.id, (category.name, ZERO))[1]
+            if spent <= ZERO or spent >= budget.limit_amount:
+                continue
+            daily_rate = spent / Decimal(today.day)
+            projected = daily_rate * Decimal(days_in_month)
+            if projected > budget.limit_amount:
+                breach_day = min(days_in_month, math.ceil(budget.limit_amount / daily_rate))
+                if earliest_breach is None or breach_day < earliest_breach[0]:
+                    earliest_breach = (breach_day, category.name, projected)
+
+        if earliest_breach is not None:
+            breach_day, name, projected = earliest_breach
+            candidates.append(
+                DashboardInsight(
+                    id=f"pace-{month}",
+                    kind="budget_pace",
+                    tone="warning",
+                    title=f"Ritmo alto en {name}",
+                    description=(
+                        f"Al ritmo actual, superarías tu presupuesto de {name} "
+                        f"alrededor del día {breach_day}."
+                    ),
+                    amount=projected.quantize(Decimal("0.01")),
+                    percentage=None,
+                )
+            )
+
+    income, expense = await month_sums(session, user_id, start, end)
+    if expense > income:
+        deficit = expense - income
+        candidates.append(
+            DashboardInsight(
+                id=f"savings-{month}",
+                kind="savings_rate",
+                tone="alert",
+                title="Gastos por encima de ingresos",
+                description="Este mes tus egresos superan a tus ingresos acumulados.",
+                amount=deficit.quantize(Decimal("0.01")),
+                percentage=None,
+            )
+        )
+    elif income > ZERO:
+        rate = round(float((income - expense) / income * 100), 1)
+        candidates.append(
+            DashboardInsight(
+                id=f"savings-{month}",
+                kind="savings_rate",
+                tone="positive" if rate >= 20.0 else "info",
+                title=f"Tasa de ahorro del {rate:g}%",
+                description=f"Estás reteniendo el {rate:g}% de tus ingresos de este mes.",
+                amount=(income - expense).quantize(Decimal("0.01")),
+                percentage=rate,
+            )
+        )
+
+    total_current_expense = sum((amt for _, amt in current_by_cat.values()), ZERO)
+    if total_current_expense > ZERO:
+        top_name, top_amt = max(current_by_cat.values(), key=lambda pair: pair[1])
+        share = round(float(top_amt / total_current_expense * 100), 1)
+        candidates.append(
+            DashboardInsight(
+                id=f"top-{month}",
+                kind="top_category",
+                tone="info",
+                title=f"Mayor gasto: {top_name}",
+                description=f"{top_name} concentra el {share:g}% de tus gastos del mes.",
+                amount=top_amt.quantize(Decimal("0.01")),
+                percentage=share,
+            )
+        )
+
+    candidates.sort(key=lambda item: _TONE_PRIORITY[item.tone])
+    return DashboardInsightsOut(month=month, items=candidates[:4])

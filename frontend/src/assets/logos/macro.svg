@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Macro">
-  <rect width="32" height="32" rx="8" fill="#004E9B" />
-  <text x="16" y="22" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#FFD100" text-anchor="middle">M</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="Banco Macro">
+  <rect width="40" height="40" rx="10" fill="#00338D" />
+  <path d="M9.5 27.5V13.2h4.2l6.3 7.8 6.3-7.8h4.2v14.3h-3.8v-8.4l-5.5 6.8h-2.4l-5.5-6.8v8.4H9.5Z" fill="#FFFFFF" />
+  <path d="M11 10.5c5.6-2.4 12.4-2.4 18 0" fill="none" stroke="#00B5E2" stroke-width="2.2" stroke-linecap="round" />
 </svg>

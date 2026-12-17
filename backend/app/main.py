@@ -15,12 +15,15 @@ from app.routers import accounts, auth, budgets, categories, dashboard, health, 
 MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
+PUBLIC_AUTH_PATHS = {"/api/auth/login", "/api/auth/register", "/api/auth/demo"}
+
+
 def _is_api_path(path: str) -> bool:
     return path == "/api" or path.startswith("/api/")
 
 
-def _is_auth_path(path: str) -> bool:
-    return path == "/api/auth" or path.startswith("/api/auth/")
+def _is_public_auth_path(path: str) -> bool:
+    return path in PUBLIC_AUTH_PATHS
 
 
 def _bearer_token(request: Request) -> str | None:
@@ -54,7 +57,7 @@ def create_app() -> FastAPI:
         decode failures pass on so `get_current_user` owns the 401.
         """
         if request.method in MUTATING_METHODS and _is_api_path(request.url.path):
-            if not _is_auth_path(request.url.path):
+            if not _is_public_auth_path(request.url.path):
                 token = _bearer_token(request)
                 if token is not None:
                     try:

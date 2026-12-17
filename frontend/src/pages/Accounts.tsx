@@ -113,7 +113,7 @@ function AccountForm({
                     : 'border-slate-200 bg-white hover:border-[#4648D4]'
                 }`}
               >
-                <EntityLogo iconKey={key} size={20} />
+                <EntityLogo iconKey={key} size={24} />
               </button>
             ))}
           </div>
@@ -123,7 +123,7 @@ function AccountForm({
           <label htmlFor="account-balance" className="block text-sm font-medium text-[#171B26]">
             Saldo inicial
           </label>
-          <div className="mt-1 flex items-center rounded-lg border border-[#C7C4D7]/50 bg-white focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
+          <div className="sw-field-group mt-1 flex items-center rounded-lg border border-[#C7C4D7]/50 bg-white focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
             <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">ARS $</span>
             <input
               id="account-balance"
@@ -134,7 +134,7 @@ function AccountForm({
               required
               value={balance}
               onChange={(event) => setBalance(event.target.value)}
-              className="w-full rounded-lg border-0 bg-transparent px-2 py-3 text-[14px] tabular-nums text-[#171B26] focus:outline-none md:py-2"
+              className="sw-inner-input w-full rounded-lg border-0 bg-transparent px-2 py-3 text-[14px] tabular-nums text-[#171B26] focus:outline-none md:py-2"
             />
           </div>
         </div>

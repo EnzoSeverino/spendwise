@@ -9,6 +9,7 @@ import {
 import { useTransactions } from '../api/transactions'
 import { BudgetAlertsPanel } from '../components/BudgetAlertsPanel'
 import { CategoryDonutChart } from '../components/CategoryDonutChart'
+import { DashboardInsightsPanel } from '../components/DashboardInsightsPanel'
 import { KpiCard } from '../components/KpiCard'
 import { LatestTransactions } from '../components/LatestTransactions'
 import { MonthlyEvolutionChart } from '../components/MonthlyEvolutionChart'
@@ -173,6 +174,8 @@ export default function Dashboard() {
               />
             </div>
           )}
+
+          <DashboardInsightsPanel month={month} />
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             <section className="flex flex-col rounded-xl border border-[#C7C4D7]/40 bg-white p-6 shadow-sm lg:col-span-8">

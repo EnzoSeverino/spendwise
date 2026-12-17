@@ -353,3 +353,108 @@ async def test_default_sets_are_independent_per_user(client: httpx.AsyncClient) 
     assert "Renombrada" in ana_names and "Salud" not in ana_names
     assert "Salud" in beto_names and "Renombrada" not in beto_names
     assert ana_accounts == beto_accounts == ["Efectivo"]
+
+
+# --- user profile & password (v2) -------------------------------------------
+
+
+async def test_update_profile_changes_name_email_and_avatar(client: httpx.AsyncClient) -> None:
+    ana = (await register_user(client, email="ana@example.com")).json()
+    await register_user(client, email="beto@example.com")
+    token = ana["access_token"]
+    avatar = "data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA="
+
+    updated = await client.patch(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "full_name": "Ana María",
+            "email": "Ana.Nueva@Example.com",
+            "avatar_url": avatar,
+        },
+    )
+    assert updated.status_code == 200
+    body = updated.json()
+    assert body["user"]["full_name"] == "Ana María"
+    assert body["user"]["email"] == "ana.nueva@example.com"
+    assert body["user"]["avatar_url"] == avatar
+    assert body["access_token"]
+
+    # Rejects colliding email, demo email, and SVG data URIs.
+    collision = await client.patch(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {body['access_token']}"},
+        json={"full_name": "Ana", "email": "beto@example.com", "avatar_url": None},
+    )
+    assert collision.status_code == 409
+
+    demo_email = await client.patch(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {body['access_token']}"},
+        json={"full_name": "Ana", "email": DEMO_EMAIL, "avatar_url": None},
+    )
+    assert demo_email.status_code == 409
+
+    bad_avatar = await client.patch(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {body['access_token']}"},
+        json={
+            "full_name": "Ana",
+            "email": "ana.nueva@example.com",
+            "avatar_url": "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+        },
+    )
+    assert bad_avatar.status_code == 422
+    assert bad_avatar.json()["code"] == "VALIDATION_ERROR"
+
+
+async def test_change_password_verifies_current_and_updates_login(
+    client: httpx.AsyncClient,
+) -> None:
+    token = (await register_user(client, email="ana@example.com")).json()["access_token"]
+
+    wrong = await client.put(
+        "/api/auth/password",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"current_password": "wrong-password", "new_password": "new-password-123"},
+    )
+    assert wrong.status_code == 422
+    assert wrong.json()["code"] == "INVALID_CURRENT_PASSWORD"
+
+    ok = await client.put(
+        "/api/auth/password",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"current_password": "password123", "new_password": "new-password-123"},
+    )
+    assert ok.status_code == 204
+
+    old_login = await client.post(
+        "/api/auth/login",
+        json={"email": "ana@example.com", "password": "password123"},
+    )
+    new_login = await client.post(
+        "/api/auth/login",
+        json={"email": "ana@example.com", "password": "new-password-123"},
+    )
+    assert old_login.status_code == 401
+    assert new_login.status_code == 200
+
+
+async def test_demo_cannot_modify_profile_or_password(client: httpx.AsyncClient) -> None:
+    token = (await client.post("/api/auth/demo")).json()["access_token"]
+
+    patch_res = await client.patch(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"full_name": "Hack", "email": "hack@example.com", "avatar_url": None},
+    )
+    pw_res = await client.put(
+        "/api/auth/password",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"current_password": "password123", "new_password": "password456"},
+    )
+
+    assert patch_res.status_code == 403
+    assert patch_res.json()["code"] == "DEMO_READ_ONLY"
+    assert pw_res.status_code == 403
+    assert pw_res.json()["code"] == "DEMO_READ_ONLY"

@@ -251,17 +251,17 @@ function TransactionForm({
           <label htmlFor="transaction-account" className="block text-sm font-medium text-slate-700">
             {isTransfer ? 'Cuenta origen' : 'Cuenta'}
           </label>
-          <div className="mt-1 flex items-center gap-2 rounded-lg border border-[#C7C4D7]/50 bg-white pr-3 focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
+          <div className="sw-field-group mt-1 flex items-center gap-2 rounded-lg border border-[#C7C4D7]/50 bg-white pr-3 focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F2F3FF]">
               {/* Native <option> cannot host SVGs: the logo renders beside the select. */}
-              <EntityLogo iconKey={selectedAccount?.icon_key ?? 'cash'} size={20} />
+              <EntityLogo iconKey={selectedAccount?.icon_key ?? 'cash'} size={22} />
             </span>
             <select
               id="transaction-account"
               required
               value={effectiveAccountId}
               onChange={(event) => setAccountId(event.target.value)}
-              className="w-full border-0 bg-transparent py-3 md:py-2 text-[14px] text-[#171B26] focus:outline-none"
+              className="sw-inner-input w-full border-0 bg-transparent py-3 md:py-2 text-[14px] text-[#171B26] focus:outline-none"
             >
               {accounts.map((account) => (
                 <option key={account.id} value={account.id}>
@@ -285,16 +285,16 @@ function TransactionForm({
                 Necesitás al menos dos cuentas activas para registrar una transferencia.
               </p>
             ) : (
-              <div className="mt-1 flex items-center gap-2 rounded-lg border border-[#C7C4D7]/50 bg-white pr-3 focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
+              <div className="sw-field-group mt-1 flex items-center gap-2 rounded-lg border border-[#C7C4D7]/50 bg-white pr-3 focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F2F3FF]">
-                  <EntityLogo iconKey={selectedDestinationAccount?.icon_key ?? 'cash'} size={20} />
+                  <EntityLogo iconKey={selectedDestinationAccount?.icon_key ?? 'cash'} size={22} />
                 </span>
                 <select
                   id="transaction-destination-account"
                   required
                   value={effectiveDestinationAccountId}
                   onChange={(event) => setDestinationAccountId(event.target.value)}
-                  className="w-full border-0 bg-transparent py-3 md:py-2 text-[14px] text-[#171B26] focus:outline-none"
+                  className="sw-inner-input w-full border-0 bg-transparent py-3 md:py-2 text-[14px] text-[#171B26] focus:outline-none"
                 >
                   {accounts.map((account) => (
                     <option key={account.id} value={account.id}>
@@ -311,7 +311,7 @@ function TransactionForm({
           <label htmlFor="transaction-amount" className="block text-sm font-medium text-slate-700">
             Monto
           </label>
-          <div className="mt-1 flex items-center rounded-lg border border-[#C7C4D7]/50 bg-white focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
+          <div className="sw-field-group mt-1 flex items-center rounded-lg border border-[#C7C4D7]/50 bg-white focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
             <span className="shrink-0 whitespace-nowrap pl-3 text-sm text-[#64748B]">ARS $</span>
             <input
               id="transaction-amount"
@@ -322,7 +322,7 @@ function TransactionForm({
               required
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
-              className="w-full rounded-lg border-0 bg-transparent px-2 py-3 text-[14px] tabular-nums text-[#171B26] focus:outline-none md:py-2"
+              className="sw-inner-input w-full rounded-lg border-0 bg-transparent px-2 py-3 text-[14px] tabular-nums text-[#171B26] focus:outline-none md:py-2"
             />
           </div>
         </div>

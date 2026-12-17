@@ -14,6 +14,7 @@ from app.models.user import User
 from app.schemas.dashboard import (
     DashboardCategoryDistributionOut,
     DashboardEvolutionOut,
+    DashboardInsightsOut,
     DashboardKpisOut,
 )
 from app.services import dashboard as dashboard_service
@@ -47,6 +48,15 @@ async def dashboard_expenses_by_category(
     session: AsyncSession = Depends(get_session),
 ) -> DashboardCategoryDistributionOut:
     return await dashboard_service.expenses_by_category(session, user.id, month)
+
+
+@router.get("/insights", response_model=DashboardInsightsOut)
+async def dashboard_insights(
+    month: str = Query(pattern=MONTH_PATTERN),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> DashboardInsightsOut:
+    return await dashboard_service.insights(session, user.id, month)
 
 
 __all__: list[str] = ["MONTH_PATTERN", "router"]

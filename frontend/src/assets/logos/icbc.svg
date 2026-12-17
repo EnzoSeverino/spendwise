@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="ICBC">
-  <rect width="32" height="32" rx="8" fill="#C8102E" />
-  <text x="16" y="22" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#FFFFFF" text-anchor="middle">I</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="ICBC">
+  <rect width="40" height="40" rx="10" fill="#C7000B" />
+  <circle cx="20" cy="20" r="11" fill="none" stroke="#FFFFFF" stroke-width="2.6" />
+  <path d="M14.5 14.5h3.2v11h-3.2v-11Zm7.8 0h3.2v11h-3.2v-11Zm-4.6 4.2h4.6v2.6h-4.6v-2.6Z" fill="#FFFFFF" />
 </svg>

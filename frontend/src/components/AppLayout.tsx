@@ -120,18 +120,33 @@ function AppShell() {
           <span>{privacyLabel}</span>
         </button>
 
-        <div className="flex items-center gap-2.5 rounded-xl p-2 hover:bg-[#F2F3FF]">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E1E0FF] text-sm font-semibold text-[#4648D4]">
-            {user ? initials(user.full_name) : ''}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-[#171B26]">{user?.full_name}</p>
-            <p className="truncate text-[13px] text-[#464554]">{user?.email}</p>
-          </div>
+        <div className="flex items-center gap-1.5 rounded-xl p-1">
+          <Link
+            to="/profile"
+            onClick={() => setDrawerOpen(false)}
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1.5 transition-colors hover:bg-[#F2F3FF]"
+            title="Mi perfil"
+          >
+            {user?.avatar_url ? (
+              <img
+                src={user.avatar_url}
+                alt=""
+                className="h-9 w-9 shrink-0 rounded-full border border-[#C7C4D7]/50 object-cover"
+              />
+            ) : (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E1E0FF] text-sm font-semibold text-[#4648D4]">
+                {user ? initials(user.full_name) : ''}
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-[#171B26]">{user?.full_name}</p>
+              <p className="truncate text-[13px] text-[#464554]">{user?.email}</p>
+            </div>
+          </Link>
           <button
             type="button"
             onClick={handleLogout}
-            className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
             title="Cerrar sesión"
             aria-label="Cerrar sesión"
           >
@@ -171,9 +186,20 @@ function AppShell() {
           >
             <PrivacyIcon size={18} aria-hidden="true" />
           </button>
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E1E0FF] text-sm font-semibold text-[#4648D4]">
-            {user ? initials(user.full_name) : ''}
-          </span>
+          <Link
+            to="/profile"
+            aria-label="Mi perfil"
+            title="Mi perfil"
+            className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[#E1E0FF] text-sm font-semibold text-[#4648D4]"
+          >
+            {user?.avatar_url ? (
+              <img src={user.avatar_url} alt="" className="h-9 w-9 rounded-full object-cover" />
+            ) : user ? (
+              initials(user.full_name)
+            ) : (
+              ''
+            )}
+          </Link>
         </div>
       </header>
 
