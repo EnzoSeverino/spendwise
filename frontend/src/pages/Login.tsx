@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ApiError, apiFetch } from '../api/client'
 import { useAuth, type TokenEnvelope } from '../auth/store'
 
@@ -8,8 +8,28 @@ function errorMessage(error: unknown): string {
   return error instanceof ApiError ? error.message : 'No se pudo conectar con el servidor'
 }
 
+interface RedirectState {
+  from?: { pathname?: string; search?: string }
+}
+
+function safeRedirectTarget(state: unknown): string {
+  const from = (state as RedirectState | null)?.from
+  const pathname = from?.pathname
+  if (
+    typeof pathname === 'string' &&
+    pathname.startsWith('/') &&
+    !pathname.startsWith('//') &&
+    pathname !== '/login' &&
+    pathname !== '/register'
+  ) {
+    return `${pathname}${typeof from?.search === 'string' ? from.search : ''}`
+  }
+  return '/dashboard'
+}
+
 export default function Login() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { startSession } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -17,7 +37,7 @@ export default function Login() {
 
   const enterApp = (envelope: TokenEnvelope) => {
     startSession(envelope)
-    navigate('/dashboard', { replace: true })
+    navigate(safeRedirectTarget(location.state), { replace: true })
   }
 
   const loginMutation = useMutation({

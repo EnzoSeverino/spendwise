@@ -9,14 +9,15 @@ SELECT-first guard keeps the function idempotent by construction.
 
 import secrets
 from calendar import monthrange
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.catalogs import DEMO_ACCOUNTS, DEMO_BUDGETS, DEMO_TRANSACTIONS
-from app.core.security import hash_password
+from app.core.security import hash_password_async
 from app.models.account import Account
 from app.models.budget import Budget
 from app.models.category import Category
@@ -26,10 +27,16 @@ from app.services.user_seed import seed_starter_data
 
 DEMO_EMAIL = "demo@spendwise.app"
 DEMO_FULL_NAME = "Cuenta Demo"
+ARGENTINA_TZ = timezone(timedelta(hours=-3))
+
+
+def _argentina_today() -> date:
+    """Return today's calendar date in Argentina (UTC-3, no DST)."""
+    return datetime.now(ARGENTINA_TZ).date()
 
 
 async def get_or_create_demo_user(session: AsyncSession) -> User:
-    """Return the shared demo user, creating it on first use."""
+    """Return the shared demo user, creating it idempotently on first use."""
     existing = await session.scalars(select(User).where(User.is_demo.is_(True)))
     user = existing.first()
     if user is not None:
@@ -39,29 +46,39 @@ async def get_or_create_demo_user(session: AsyncSession) -> User:
     # the demo endpoint, never through /api/auth/login.
     user = User(
         email=DEMO_EMAIL,
-        password_hash=hash_password(secrets.token_urlsafe(32)),
+        password_hash=await hash_password_async(secrets.token_urlsafe(32)),
         full_name=DEMO_FULL_NAME,
         is_demo=True,
     )
     session.add(user)
-    # D7: starter data rides the same transaction as the user row; the
-    # SELECT-first guard above keeps the function idempotent by construction.
-    await session.flush()
-    await seed_starter_data(session, user, accounts=DEMO_ACCOUNTS)
-    await _seed_demo_transactions(session, user)
-    await _seed_demo_budgets(session, user)
-    await session.commit()
+    try:
+        # D7: starter data rides the same transaction as the user row; if a
+        # concurrent first request wins the unique-email race, roll back and
+        # return the committed demo user.
+        await session.flush()
+        await seed_starter_data(session, user, accounts=DEMO_ACCOUNTS)
+        await _seed_demo_transactions(session, user)
+        await _seed_demo_budgets(session, user)
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        existing = await session.scalars(select(User).where(User.is_demo.is_(True)))
+        race_winner = existing.first()
+        if race_winner is not None:
+            return race_winner
+        raise
     await session.refresh(user)
     return user
 
 
 def _seed_date(today: date, months_ago: int, day: int) -> date:
     """Move ``today`` back ``months_ago`` months, clamping the day to the month's
-    length (design D9) — e.g. day 30 lands on Feb 28."""
+    length (design D9) and never exceeding ``today.day`` in the current month."""
     month_index = today.month - 1 - months_ago
     year = today.year + month_index // 12
     month = month_index % 12 + 1
-    return date(year, month, min(day, monthrange(year, month)[1]))
+    max_day = today.day if months_ago == 0 else monthrange(year, month)[1]
+    return date(year, month, min(day, max_day))
 
 
 async def _seed_demo_transactions(session: AsyncSession, user: User) -> None:
@@ -77,7 +94,7 @@ async def _seed_demo_transactions(session: AsyncSession, user: User) -> None:
             select(Category).where(Category.user_id == user.id)
         )
     }
-    today = date.today()
+    today = _argentina_today()
     for seed in DEMO_TRANSACTIONS:
         session.add(
             Transaction(
@@ -102,7 +119,7 @@ async def _seed_demo_budgets(session: AsyncSession, user: User) -> None:
             select(Category).where(Category.user_id == user.id)
         )
     }
-    today = date.today()
+    today = _argentina_today()
     for seed in DEMO_BUDGETS:
         period = _seed_date(today, seed.months_ago, 1)
         session.add(

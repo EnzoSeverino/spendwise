@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './auth/store'
 import AppLayout from './components/AppLayout'
 import Accounts from './pages/Accounts'
@@ -12,6 +12,36 @@ import Register from './pages/Register'
 import Transactions from './pages/Transactions'
 
 function LoadingShell() {
+  const { bootstrapError, retryBootstrap, endSession } = useAuth()
+
+  if (bootstrapError !== null) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#FAF8FF] px-4">
+        <div className="w-full max-w-md rounded-2xl border border-[#C7C4D7]/40 bg-white p-6 text-center shadow-sm">
+          <p role="alert" className="text-sm text-[#BA1A1A]">
+            {bootstrapError}
+          </p>
+          <div className="mt-4 flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={retryBootstrap}
+              className="rounded-lg bg-[#4648D4] px-4 py-2 text-sm font-semibold text-white hover:bg-[#6063EE]"
+            >
+              Reintentar
+            </button>
+            <button
+              type="button"
+              onClick={endSession}
+              className="rounded-lg border border-[#C7C4D7]/60 px-4 py-2 text-sm font-medium text-[#464554] hover:bg-[#F2F3FF]"
+            >
+              Ir al login
+            </button>
+          </div>
+        </div>
+      </main>
+    )
+  }
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50">
       <p className="text-slate-600">Cargando…</p>
@@ -21,13 +51,14 @@ function LoadingShell() {
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { status } = useAuth()
+  const location = useLocation()
 
   if (status === 'loading') {
     return <LoadingShell />
   }
 
   if (status === 'anonymous') {
-    return <Navigate to="/login" replace />
+    return <Navigate to="/login" replace state={{ from: location }} />
   }
 
   return children

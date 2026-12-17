@@ -634,3 +634,61 @@ async def test_demo_token_can_read_all_three_aggregates(client: httpx.AsyncClien
 
     body = await _kpis(client, token, month)
     assert body["active_accounts"] >= 1
+
+
+async def test_variation_negative_previous_savings_keeps_correct_sign(
+    client: httpx.AsyncClient,
+) -> None:
+    token, _ = await _register(client, "ana@example.com")
+    account_id = await _create_account(client, token)
+    income_id = await _category_id(client, token, "Sueldo")
+    expense_id = await _category_id(client, token, "Alimentación")
+
+    # October: -100.00 savings (expense 100).
+    await _insert_movement(
+        client,
+        token,
+        account_id=account_id,
+        category_id=expense_id,
+        movement_type="expense",
+        amount="100.00",
+        transaction_date="2026-10-10",
+    )
+    # November: +100.00 savings (income 100) => +200% improvement from -100.
+    await _insert_movement(
+        client,
+        token,
+        account_id=account_id,
+        category_id=income_id,
+        movement_type="income",
+        amount="100.00",
+        transaction_date="2026-11-10",
+    )
+    # December: -200.00 savings (expense 200) after +100 => -300%, and let's also
+    # verify negative -> more negative in a dedicated check via January.
+    nov = await _kpis(client, token, "2026-11")
+    assert nov["savings"] == "100.00"
+    assert nov["savings_variation"] == 200.0
+
+    # December: -200.00 savings (expense 200); January: -300.00 savings => -50%
+    await _insert_movement(
+        client,
+        token,
+        account_id=account_id,
+        category_id=expense_id,
+        movement_type="expense",
+        amount="200.00",
+        transaction_date="2026-12-10",
+    )
+    await _insert_movement(
+        client,
+        token,
+        account_id=account_id,
+        category_id=expense_id,
+        movement_type="expense",
+        amount="300.00",
+        transaction_date="2027-01-10",
+    )
+    jan = await _kpis(client, token, "2027-01")
+    assert jan["savings"] == "-300.00"
+    assert jan["savings_variation"] == -50.0

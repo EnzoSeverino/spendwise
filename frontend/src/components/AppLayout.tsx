@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import {
   LayoutDashboard,
   LogOut,
@@ -40,13 +39,11 @@ function initials(fullName: string): string {
 
 export default function AppLayout() {
   const { user, endSession } = useAuth()
-  const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [drawerOpen, setDrawerOpen] = useState(false)
 
   const handleLogout = () => {
     endSession()
-    queryClient.clear()
     navigate('/login', { replace: true })
   }
 

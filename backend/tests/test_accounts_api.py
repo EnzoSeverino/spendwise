@@ -233,3 +233,23 @@ async def test_archived_accounts_are_excluded_from_the_listing(
     names = {account["name"] for account in await _list(client, token)}
 
     assert names == {"Efectivo", "Visible"}
+
+
+async def test_update_archived_account_returns_404(client: httpx.AsyncClient) -> None:
+    token, _ = await _register(client, "ana@example.com")
+    archived_id = (await _create(client, token, name="Archivada")).json()["id"]
+    await _set_inactive(client, token, archived_id)
+
+    response = await client.put(
+        f"/api/accounts/{archived_id}",
+        headers=_auth(token),
+        json={
+            "name": "Archivada",
+            "type": "wallet",
+            "icon_key": "generic_wallet",
+            "initial_balance": "9999.00",
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "ACCOUNT_NOT_FOUND"

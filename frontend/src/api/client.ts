@@ -1,6 +1,13 @@
 import { getToken } from '../auth/store'
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api'
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '')
+
+type UnauthorizedHandler = () => void
+let unauthorizedHandler: UnauthorizedHandler | null = null
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  unauthorizedHandler = handler
+}
 
 export interface ApiErrorBody {
   code: string
@@ -34,6 +41,13 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   const response = await fetch(`${API_BASE}${path}`, { ...options, headers })
 
   if (!response.ok) {
+    if (
+      response.status === 401 &&
+      token !== null &&
+      !/^\/auth\/(login|register|demo)(?:$|\?)/.test(path)
+    ) {
+      unauthorizedHandler?.()
+    }
     let body: Partial<ApiErrorBody> = {}
     try {
       body = (await response.json()) as Partial<ApiErrorBody>

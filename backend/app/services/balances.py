@@ -30,7 +30,10 @@ async def current_balances(session: AsyncSession, user_id: uuid.UUID) -> dict[uu
                 "current_balance"
             ),
         )
-        .outerjoin(Transaction, Transaction.account_id == Account.id)
+        .outerjoin(
+            Transaction,
+            (Transaction.account_id == Account.id) & (Transaction.user_id == user_id),
+        )
         .where(Account.user_id == user_id)
         .group_by(Account.id, Account.initial_balance)
     )

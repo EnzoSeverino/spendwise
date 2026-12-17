@@ -65,7 +65,7 @@ def test_decode_access_token_rejects_forged_token() -> None:
             "is_demo": False,
             "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
         },
-        "attacker-secret",
+        "attacker-secret-key-at-least-32-bytes",
         algorithm=security.ALGORITHM,
     )
 

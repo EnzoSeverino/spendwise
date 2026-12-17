@@ -1,4 +1,5 @@
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 
 import jwt
 from fastapi import FastAPI, Request, Response
@@ -7,7 +8,8 @@ from fastapi.responses import JSONResponse
 
 from app.core import security
 from app.core.config import settings
-from app.core.errors import error_envelope, register_error_handlers
+from app.core.db import engine
+from app.core.errors import demo_read_only, error_envelope, register_error_handlers
 from app.routers import accounts, auth, budgets, categories, dashboard, health, transactions
 
 MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -29,17 +31,19 @@ def _bearer_token(request: Request) -> str | None:
     return None
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Dispose the async SQLAlchemy engine cleanly on shutdown."""
+    yield
+    await engine.dispose()
+
+
 def create_app() -> FastAPI:
-    app = FastAPI(title="SpendWise API")
+    app = FastAPI(title="SpendWise API", lifespan=lifespan)
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origins_list,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
-
+    # Register demo_read_only_guard BEFORE CORSMiddleware: Starlette wraps
+    # middleware LIFO, so CORSMiddleware must be added last to stay outermost
+    # and attach CORS headers to 403 DEMO_READ_ONLY responses.
     @app.middleware("http")
     async def demo_read_only_guard(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
@@ -58,13 +62,20 @@ def create_app() -> FastAPI:
                     except jwt.PyJWTError:
                         claims = None
                     if claims is not None and claims.get("is_demo") is True:
+                        err = demo_read_only()
                         return JSONResponse(
-                            status_code=403,
-                            content=error_envelope(
-                                "DEMO_READ_ONLY", "La cuenta demo es de solo lectura"
-                            ),
+                            status_code=err.status_code,
+                            content=error_envelope(err.code, err.message),
                         )
         return await call_next(request)
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     register_error_handlers(app)
 

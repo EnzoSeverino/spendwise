@@ -29,19 +29,30 @@ async def _has_history(session: AsyncSession, category: Category) -> bool:
     return bool(
         await session.scalar(
             select(
-                exists().where(Transaction.category_id == category.id)
-                | exists().where(Budget.category_id == category.id)
+                exists().where(
+                    Transaction.user_id == category.user_id,
+                    Transaction.category_id == category.id,
+                )
+                | exists().where(
+                    Budget.user_id == category.user_id,
+                    Budget.category_id == category.id,
+                )
             )
         )
     )
 
 
 async def _get_owned_category(
-    session: AsyncSession, user: User, category_id: uuid.UUID
+    session: AsyncSession,
+    user: User,
+    category_id: uuid.UUID,
+    *,
+    active_only: bool = False,
 ) -> Category:
-    category = await session.scalar(
-        select(Category).where(Category.id == category_id, Category.user_id == user.id)
-    )
+    query = select(Category).where(Category.id == category_id, Category.user_id == user.id)
+    if active_only:
+        query = query.where(Category.is_active.is_(True))
+    category = await session.scalar(query)
     if category is None:
         # BR-05: unknown and foreign ids share the same 404, no leak.
         raise category_not_found()
@@ -125,7 +136,7 @@ async def update_category(
     session: AsyncSession = Depends(get_session),
 ) -> CategoryOut:
     # The payload model forbids `type`: the type is fixed after creation.
-    category = await _get_owned_category(session, user, category_id)
+    category = await _get_owned_category(session, user, category_id, active_only=True)
     await _ensure_name_free(
         session, user, payload.name, category.type, exclude_id=category.id
     )
@@ -155,6 +166,18 @@ async def delete_category(
         await session.commit()
         await session.refresh(category)
         return _to_out(category)
-    await session.delete(category)
-    await session.commit()
+    try:
+        await session.delete(category)
+        await session.commit()
+    except IntegrityError:
+        # Concurrent movement or budget inserted between _has_history and
+        # delete: fall back to BR-14 archiving instead of leaking an FK 500.
+        await session.rollback()
+        category = await _get_owned_category(session, user, category_id)
+        if not await _has_history(session, category):
+            raise
+        category.is_active = False
+        await session.commit()
+        await session.refresh(category)
+        return _to_out(category)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

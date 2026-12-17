@@ -8,7 +8,7 @@ from app.core.db import get_session
 from app.core.errors import email_already_registered, invalid_credentials
 from app.models.user import User
 from app.schemas.user import LoginIn, RegisterIn, TokenEnvelope, UserOut
-from app.services.demo_seed import get_or_create_demo_user
+from app.services.demo_seed import DEMO_EMAIL, get_or_create_demo_user
 from app.services.user_seed import seed_starter_data
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -29,9 +29,11 @@ async def register(
     payload: RegisterIn, session: AsyncSession = Depends(get_session)
 ) -> TokenEnvelope:
     email = payload.email.lower()
+    if email == DEMO_EMAIL:
+        raise email_already_registered()
     user = User(
         email=email,
-        password_hash=security.hash_password(payload.password),
+        password_hash=await security.hash_password_async(payload.password),
         full_name=payload.full_name,
     )
     session.add(user)
@@ -51,10 +53,15 @@ async def register(
 @router.post("/login", response_model=TokenEnvelope)
 async def login(payload: LoginIn, session: AsyncSession = Depends(get_session)) -> TokenEnvelope:
     user = await session.scalar(select(User).where(User.email == payload.email.lower()))
-    # Generic failure for wrong password, unknown email, and the demo account alike.
-    if user is None or user.is_demo or not security.verify_password(
-        payload.password, user.password_hash
-    ):
+    # Always run bcrypt verification (against a dummy hash when missing/demo) so
+    # response timing never leaks whether an email is registered.
+    target_hash = (
+        user.password_hash
+        if user is not None and not user.is_demo
+        else security.DUMMY_PASSWORD_HASH
+    )
+    password_ok = await security.verify_password_async(payload.password, target_hash)
+    if user is None or user.is_demo or not password_ok:
         raise invalid_credentials()
     return _issue_token(user)
 

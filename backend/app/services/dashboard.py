@@ -82,13 +82,15 @@ async def month_sums(
 def variation(actual: Decimal, previous: Decimal) -> float | None:
     """BR-23: percentage change against the previous month, no division by zero.
 
-    ``((actual - previous) / previous) * 100`` rounded to 2 decimals; ``null``
-    when the previous month is `0` and the current value is not (any sign — the
-    D3 generalization keeps negative savings safe); ``0`` when both are `0`.
+    ``((actual - previous) / abs(previous)) * 100`` rounded to 2 decimals;
+    ``null`` when the previous month is `0` and the current value is not (any
+    sign — the D3 generalization keeps negative savings safe); ``0`` when both
+    are `0`. Dividing by ``abs(previous)`` preserves sign semantics when
+    ``previous`` is negative (e.g. -100 to +100 is +200%).
     """
     if previous == 0:
         return None if actual != 0 else 0.0
-    change = (actual - previous) / previous * 100
+    change = (actual - previous) / abs(previous) * 100
     return float(change.quantize(Decimal("0.01")))
 
 

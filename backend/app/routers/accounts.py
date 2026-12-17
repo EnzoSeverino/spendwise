@@ -27,16 +27,28 @@ async def _has_history(session: AsyncSession, account: Account) -> bool:
     movements stay intact and historical calculations keep working.
     """
     return bool(
-        await session.scalar(select(exists().where(Transaction.account_id == account.id)))
+        await session.scalar(
+            select(
+                exists().where(
+                    Transaction.user_id == account.user_id,
+                    Transaction.account_id == account.id,
+                )
+            )
+        )
     )
 
 
 async def _get_owned_account(
-    session: AsyncSession, user: User, account_id: uuid.UUID
+    session: AsyncSession,
+    user: User,
+    account_id: uuid.UUID,
+    *,
+    active_only: bool = False,
 ) -> Account:
-    account = await session.scalar(
-        select(Account).where(Account.id == account_id, Account.user_id == user.id)
-    )
+    query = select(Account).where(Account.id == account_id, Account.user_id == user.id)
+    if active_only:
+        query = query.where(Account.is_active.is_(True))
+    account = await session.scalar(query)
     if account is None:
         # BR-05: unknown and foreign ids share the same 404, no leak.
         raise account_not_found()
@@ -125,7 +137,7 @@ async def update_account(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> AccountOut:
-    account = await _get_owned_account(session, user, account_id)
+    account = await _get_owned_account(session, user, account_id, active_only=True)
     await _ensure_name_free(session, user, payload.name, exclude_id=account.id)
     account.name = payload.name
     account.type = payload.type
@@ -154,6 +166,18 @@ async def delete_account(
         await session.commit()
         await session.refresh(account)
         return _to_out(account, await _balance_of(session, user, account))
-    await session.delete(account)
-    await session.commit()
+    try:
+        await session.delete(account)
+        await session.commit()
+    except IntegrityError:
+        # Concurrent movement inserted between _has_history and delete: fall
+        # back to BR-10 archiving instead of leaking an FK 500.
+        await session.rollback()
+        account = await _get_owned_account(session, user, account_id)
+        if not await _has_history(session, account):
+            raise
+        account.is_active = False
+        await session.commit()
+        await session.refresh(account)
+        return _to_out(account, await _balance_of(session, user, account))
     return Response(status_code=status.HTTP_204_NO_CONTENT)

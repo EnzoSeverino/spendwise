@@ -76,6 +76,30 @@ async def test_register_short_password_returns_422(client: httpx.AsyncClient) ->
     assert response.json()["code"] == "VALIDATION_ERROR"
 
 
+async def test_register_rejects_blank_full_name_and_overlong_password(
+    client: httpx.AsyncClient,
+) -> None:
+    blank_name = await register_user(client, email="blank@example.com", full_name="   ")
+    long_pw = await register_user(client, email="longpw@example.com", password="a" * 73)
+
+    assert blank_name.status_code == 422
+    assert blank_name.json()["code"] == "VALIDATION_ERROR"
+    assert long_pw.status_code == 422
+    assert long_pw.json()["code"] == "VALIDATION_ERROR"
+
+
+async def test_register_reserves_demo_email(client: httpx.AsyncClient) -> None:
+    squatter = await register_user(client, email=DEMO_EMAIL)
+
+    assert squatter.status_code == 409
+    assert squatter.json()["code"] == "EMAIL_ALREADY_REGISTERED"
+
+    # Demo endpoint still creates and returns the real demo user afterward.
+    demo = await client.post("/api/auth/demo")
+    assert demo.status_code == 200
+    assert demo.json()["user"]["is_demo"] is True
+
+
 # --- login ------------------------------------------------------------------
 
 
