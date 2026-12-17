@@ -31,7 +31,8 @@ async def _has_history(session: AsyncSession, account: Account) -> bool:
             select(
                 exists().where(
                     Transaction.user_id == account.user_id,
-                    Transaction.account_id == account.id,
+                    (Transaction.account_id == account.id)
+                    | (Transaction.destination_account_id == account.id),
                 )
             )
         )

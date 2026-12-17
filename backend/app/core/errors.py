@@ -98,6 +98,46 @@ def transaction_category_inactive() -> AppError:
     )
 
 
+def transaction_category_required() -> AppError:
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "TRANSACTION_CATEGORY_REQUIRED",
+        "Seleccioná una categoría para el movimiento",
+    )
+
+
+def transfer_same_account() -> AppError:
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "TRANSFER_SAME_ACCOUNT",
+        "La cuenta de origen y destino deben ser distintas",
+    )
+
+
+def transfer_destination_required() -> AppError:
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "TRANSFER_DESTINATION_REQUIRED",
+        "Seleccioná una cuenta de destino para la transferencia",
+    )
+
+
+def transfer_category_forbidden() -> AppError:
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "TRANSFER_CATEGORY_FORBIDDEN",
+        "Las transferencias no llevan categoría",
+    )
+
+
+def transaction_destination_forbidden() -> AppError:
+    return AppError(
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+        "TRANSACTION_DESTINATION_FORBIDDEN",
+        "Solo las transferencias tienen cuenta de destino",
+    )
+
+
 def budget_not_found() -> AppError:
     # BR-05: also used for foreign ids, without revealing ownership.
     return AppError(
@@ -251,8 +291,13 @@ __all__: list[str] = [
     "register_error_handlers",
     "transaction_account_inactive",
     "transaction_category_inactive",
+    "transaction_category_required",
+    "transaction_destination_forbidden",
     "transaction_not_found",
     "transaction_type_mismatch",
+    "transfer_category_forbidden",
+    "transfer_destination_required",
+    "transfer_same_account",
     "unauthorized",
     "INVALID_CREDENTIALS_MESSAGE",
 ]

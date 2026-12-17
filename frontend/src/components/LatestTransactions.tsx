@@ -1,3 +1,4 @@
+import { ArrowLeftRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useTransactions } from '../api/transactions'
 import { errorMessage } from '../lib/errors'
@@ -81,32 +82,61 @@ export function LatestTransactions({ month }: LatestTransactionsProps) {
               className="flex items-start justify-between gap-3 py-3 sm:items-center"
             >
               <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
-                <CategoryIcon
-                  iconKey={transaction.category.icon_key}
-                  color={transaction.category.color}
-                  size="md"
-                />
+                {transaction.category !== null ? (
+                  <CategoryIcon
+                    iconKey={transaction.category.icon_key}
+                    color={transaction.category.color}
+                    size="md"
+                  />
+                ) : (
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E1E0FF] text-[#4648D4]">
+                    <ArrowLeftRight size={18} aria-hidden="true" />
+                  </span>
+                )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[14px] font-semibold text-[#171B26]">
-                    {transaction.description ?? '—'}
+                    {transaction.description ??
+                      (transaction.type === 'transfer' ? 'Transferencia' : '—')}
                   </p>
                   <p className="whitespace-nowrap text-[13px] tabular-nums text-[#464554]">
                     {formatTransactionDate(transaction.transaction_date)}
                   </p>
-                  <div className="mt-1.5 sm:hidden">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 sm:hidden">
                     <AccountBadge
                       name={transaction.account.name}
                       iconKey={transaction.account.icon_key}
                     />
+                    {transaction.destination_account !== null && (
+                      <>
+                        <span aria-hidden="true" className="text-xs text-[#464554]">
+                          →
+                        </span>
+                        <AccountBadge
+                          name={transaction.destination_account.name}
+                          iconKey={transaction.destination_account.icon_key}
+                        />
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-3">
-                <div className="hidden sm:block">
+                <div className="hidden sm:flex sm:items-center sm:gap-1.5">
                   <AccountBadge
                     name={transaction.account.name}
                     iconKey={transaction.account.icon_key}
                   />
+                  {transaction.destination_account !== null && (
+                    <>
+                      <span aria-hidden="true" className="text-xs text-[#464554]">
+                        →
+                      </span>
+                      <AccountBadge
+                        name={transaction.destination_account.name}
+                        iconKey={transaction.destination_account.icon_key}
+                      />
+                    </>
+                  )}
                 </div>
                 <p
                   className={`whitespace-nowrap text-right text-[14px] font-semibold tabular-nums sm:w-28 ${
@@ -115,7 +145,9 @@ export function LatestTransactions({ month }: LatestTransactionsProps) {
                 >
                   {hidden
                     ? `$ ${MASKED_AMOUNT}`
-                    : `${transaction.type === 'income' ? '+' : '-'} $ ${formatARS(transaction.amount)}`}
+                    : transaction.type === 'transfer'
+                      ? `$ ${formatARS(transaction.amount)}`
+                      : `${transaction.type === 'income' ? '+' : '-'} $ ${formatARS(transaction.amount)}`}
                 </p>
               </div>
             </div>

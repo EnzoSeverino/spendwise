@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { Download, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, Download, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAccounts } from '../api/accounts'
@@ -13,6 +13,7 @@ import {
   type Transaction,
   type TransactionFilters,
   type TransactionInput,
+  type TransactionType,
 } from '../api/transactions'
 import { useAuth } from '../auth/store'
 import { AccountBadge } from '../components/AccountBadge'
@@ -26,11 +27,16 @@ import { formatARS, formatTransactionDate } from '../lib/format'
 import { monthOptions } from '../lib/months'
 import { MASKED_AMOUNT, usePrivacy } from '../lib/privacy'
 
-const TYPE_OPTIONS: { value: 'all' | 'income' | 'expense'; label: string }[] = [
+const TYPE_OPTIONS: { value: 'all' | TransactionType; label: string }[] = [
   { value: 'all', label: 'Tipo: Todos' },
   { value: 'expense', label: 'Gasto' },
   { value: 'income', label: 'Ingreso' },
+  { value: 'transfer', label: 'Transferencia' },
 ]
+
+function transactionLabel(transaction: Transaction): string {
+  return transaction.description ?? transaction.category?.name ?? 'Transferencia'
+}
 
 function paginationItems(current: number, total: number): Array<number | 'ellipsis-left' | 'ellipsis-right'> {
   if (total <= 7) {
@@ -108,15 +114,19 @@ function TransactionForm({
   onSubmit,
   onClose,
 }: TransactionFormProps) {
-  // US-07: the type toggle drives which categories are offered.
-  const [type, setType] = useState<CategoryType>(initial.type)
-  const [categoryId, setCategoryId] = useState(initial.category_id)
+  // US-07: the type toggle drives which categories (or transfer accounts) are offered.
+  const [type, setType] = useState<TransactionType>(initial.type)
+  const [categoryId, setCategoryId] = useState(initial.category_id ?? '')
   const [accountId, setAccountId] = useState(initial.account_id)
+  const [destinationAccountId, setDestinationAccountId] = useState(
+    initial.destination_account_id ?? '',
+  )
   const [amount, setAmount] = useState(initial.amount)
   const [transactionDate, setTransactionDate] = useState(initial.transaction_date)
   const [description, setDescription] = useState(initial.description ?? '')
   const [localError, setLocalError] = useState<string | null>(null)
 
+  const isTransfer = type === 'transfer'
   const typeCategories = categories.filter((category) => category.type === type)
   const effectiveCategoryId = typeCategories.some((category) => category.id === categoryId)
     ? categoryId
@@ -124,13 +134,23 @@ function TransactionForm({
   const effectiveAccountId = accounts.some((account) => account.id === accountId)
     ? accountId
     : (accounts[0]?.id ?? '')
+  const effectiveDestinationAccountId = accounts.some(
+    (account) => account.id === destinationAccountId,
+  )
+    ? destinationAccountId
+    : (accounts.find((account) => account.id !== effectiveAccountId)?.id ?? '')
   const selectedAccount = accounts.find((account) => account.id === effectiveAccountId)
+  const selectedDestinationAccount = accounts.find(
+    (account) => account.id === effectiveDestinationAccountId,
+  )
 
-  const handleType = (next: CategoryType) => {
+  const handleType = (next: TransactionType) => {
     setType(next)
-    const options = categories.filter((category) => category.type === next)
-    if (!options.some((category) => category.id === categoryId)) {
-      setCategoryId(options[0]?.id ?? '')
+    if (next !== 'transfer') {
+      const options = categories.filter((category) => category.type === next)
+      if (!options.some((category) => category.id === categoryId)) {
+        setCategoryId(options[0]?.id ?? '')
+      }
     }
     setLocalError(null)
   }
@@ -139,7 +159,20 @@ function TransactionForm({
     event.preventDefault()
     // D11: the demo submit path is a no-op — not even Enter can fire a request.
     if (isDemo) return
-    if (!effectiveAccountId || !effectiveCategoryId) {
+    if (isTransfer) {
+      if (accounts.length < 2) {
+        setLocalError('Necesitás al menos dos cuentas activas para registrar una transferencia')
+        return
+      }
+      if (!effectiveAccountId || !effectiveDestinationAccountId) {
+        setLocalError('Seleccioná la cuenta de origen y destino')
+        return
+      }
+      if (effectiveAccountId === effectiveDestinationAccountId) {
+        setLocalError('La cuenta de origen y destino deben ser distintas')
+        return
+      }
+    } else if (!effectiveAccountId || !effectiveCategoryId) {
       setLocalError('Seleccioná una cuenta y una categoría válidas')
       return
     }
@@ -153,7 +186,8 @@ function TransactionForm({
       amount,
       transaction_date: transactionDate,
       account_id: effectiveAccountId,
-      category_id: effectiveCategoryId,
+      category_id: isTransfer ? null : effectiveCategoryId,
+      destination_account_id: isTransfer ? effectiveDestinationAccountId : null,
       description: description === '' ? null : description,
     })
   }
@@ -173,47 +207,49 @@ function TransactionForm({
 
         <fieldset>
           <legend className="block text-sm font-medium text-slate-700">Tipo</legend>
-          <div className="mt-1 grid grid-cols-2 gap-2">
-            {(['expense', 'income'] as const).map((option) => (
+          <div className="mt-1 grid grid-cols-3 gap-2">
+            {(['expense', 'income', 'transfer'] as const).map((option) => (
               <button
                 key={option}
                 type="button"
                 onClick={() => handleType(option)}
                 aria-pressed={type === option}
-                className={`rounded-lg border px-3 py-3 md:py-2 text-sm font-semibold ${
+                className={`rounded-lg border px-2.5 py-3 md:py-2 text-sm font-semibold ${
                   type === option
                     ? 'border-[#4648D4] bg-[#E1E0FF] text-[#2F2EBE]'
                     : 'border-slate-200 bg-white text-[#464554] hover:border-[#4648D4]'
                 }`}
               >
-                {option === 'expense' ? 'Gasto' : 'Ingreso'}
+                {option === 'expense' ? 'Gasto' : option === 'income' ? 'Ingreso' : 'Transferencia'}
               </button>
             ))}
           </div>
         </fieldset>
 
-        <div>
-          <label htmlFor="transaction-category" className="block text-sm font-medium text-slate-700">
-            Categoría
-          </label>
-          <select
-            id="transaction-category"
-            required
-            value={effectiveCategoryId}
-            onChange={(event) => setCategoryId(event.target.value)}
-            className={`mt-1 ${SELECT_CLASSES}`}
-          >
-            {typeCategories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.isArchived ? `${category.name} (archivada)` : category.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!isTransfer && (
+          <div>
+            <label htmlFor="transaction-category" className="block text-sm font-medium text-slate-700">
+              Categoría
+            </label>
+            <select
+              id="transaction-category"
+              required
+              value={effectiveCategoryId}
+              onChange={(event) => setCategoryId(event.target.value)}
+              className={`mt-1 ${SELECT_CLASSES}`}
+            >
+              {typeCategories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.isArchived ? `${category.name} (archivada)` : category.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <div>
           <label htmlFor="transaction-account" className="block text-sm font-medium text-slate-700">
-            Cuenta
+            {isTransfer ? 'Cuenta origen' : 'Cuenta'}
           </label>
           <div className="mt-1 flex items-center gap-2 rounded-lg border border-[#C7C4D7]/50 bg-white pr-3 focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F2F3FF]">
@@ -235,6 +271,41 @@ function TransactionForm({
             </select>
           </div>
         </div>
+
+        {isTransfer && (
+          <div>
+            <label
+              htmlFor="transaction-destination-account"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Cuenta destino
+            </label>
+            {accounts.length < 2 ? (
+              <p className="mt-1 rounded-lg border border-[#C7C4D7]/50 bg-[#F2F3FF]/60 px-3 py-2 text-xs text-[#464554]">
+                Necesitás al menos dos cuentas activas para registrar una transferencia.
+              </p>
+            ) : (
+              <div className="mt-1 flex items-center gap-2 rounded-lg border border-[#C7C4D7]/50 bg-white pr-3 focus-within:border-[#6366F1] focus-within:ring-[3px] focus-within:ring-[#6366F1]/15">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F2F3FF]">
+                  <EntityLogo iconKey={selectedDestinationAccount?.icon_key ?? 'cash'} size={20} />
+                </span>
+                <select
+                  id="transaction-destination-account"
+                  required
+                  value={effectiveDestinationAccountId}
+                  onChange={(event) => setDestinationAccountId(event.target.value)}
+                  className="w-full border-0 bg-transparent py-3 md:py-2 text-[14px] text-[#171B26] focus:outline-none"
+                >
+                  {accounts.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.isArchived ? `${account.name} (archivada)` : account.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+        )}
 
         <div>
           <label htmlFor="transaction-amount" className="block text-sm font-medium text-slate-700">
@@ -402,16 +473,25 @@ export default function Transactions() {
   const totalPages = page !== undefined ? Math.max(1, Math.ceil(page.total / page.page_size)) : 1
 
   const formAccounts = useMemo<FormAccountOption[]>(() => {
-    const active: FormAccountOption[] = accounts ?? []
-    if (editing !== null && !active.some((account) => account.id === editing.account.id)) {
-      return [...active, { ...editing.account, isArchived: true }]
+    const result: FormAccountOption[] = [...(accounts ?? [])]
+    if (editing !== null && !result.some((account) => account.id === editing.account.id)) {
+      result.push({ ...editing.account, isArchived: true })
     }
-    return active
+    if (
+      editing?.destination_account != null &&
+      !result.some((account) => account.id === editing.destination_account?.id)
+    ) {
+      result.push({ ...editing.destination_account, isArchived: true })
+    }
+    return result
   }, [accounts, editing])
 
   const formCategories = useMemo<FormCategoryOption[]>(() => {
     const active: FormCategoryOption[] = categories ?? []
-    if (editing !== null && !active.some((category) => category.id === editing.category.id)) {
+    if (
+      editing?.category != null &&
+      !active.some((category) => category.id === editing.category?.id)
+    ) {
       return [...active, { ...editing.category, isArchived: true }]
     }
     return active
@@ -678,25 +758,49 @@ export default function Transactions() {
                   {page.items.map((transaction) => (
                     <tr key={transaction.id} className="transition-colors hover:bg-[#F2F3FF]/30">
                       <td className="px-5 py-3">
-                        <div className="flex items-center gap-2.5">
-                          <CategoryIcon
-                            iconKey={transaction.category.icon_key}
-                            color={transaction.category.color}
-                            size="sm"
-                          />
-                          <span className="text-[14px] font-medium text-[#171B26]">
-                            {transaction.category.name}
-                          </span>
-                        </div>
+                        {transaction.category !== null ? (
+                          <div className="flex items-center gap-2.5">
+                            <CategoryIcon
+                              iconKey={transaction.category.icon_key}
+                              color={transaction.category.color}
+                              size="sm"
+                            />
+                            <span className="text-[14px] font-medium text-[#171B26]">
+                              {transaction.category.name}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2.5">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E1E0FF] text-[#4648D4]">
+                              <ArrowLeftRight size={15} aria-hidden="true" />
+                            </span>
+                            <span className="text-[14px] font-medium text-[#171B26]">
+                              Transferencia
+                            </span>
+                          </div>
+                        )}
                       </td>
                       <td className="px-5 py-3 text-[15px] text-[#171B26]">
                         {transaction.description ?? '—'}
                       </td>
                       <td className="px-5 py-3">
-                        <AccountBadge
-                          name={transaction.account.name}
-                          iconKey={transaction.account.icon_key}
-                        />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <AccountBadge
+                            name={transaction.account.name}
+                            iconKey={transaction.account.icon_key}
+                          />
+                          {transaction.destination_account !== null && (
+                            <>
+                              <span aria-hidden="true" className="text-xs text-[#464554]">
+                                →
+                              </span>
+                              <AccountBadge
+                                name={transaction.destination_account.name}
+                                iconKey={transaction.destination_account.icon_key}
+                              />
+                            </>
+                          )}
+                        </div>
                       </td>
                       <td className="px-5 py-3 text-[13px] tabular-nums text-[#464554]">
                         {formatTransactionDate(transaction.transaction_date)}
@@ -708,7 +812,9 @@ export default function Transactions() {
                       >
                         {hidden
                           ? `$ ${MASKED_AMOUNT}`
-                          : `${transaction.type === 'income' ? '+' : '-'} $ ${formatARS(transaction.amount)}`}
+                          : transaction.type === 'transfer'
+                            ? `$ ${formatARS(transaction.amount)}`
+                            : `${transaction.type === 'income' ? '+' : '-'} $ ${formatARS(transaction.amount)}`}
                       </td>
                       <td className="px-5 py-3">
                         <div className="flex justify-end gap-1">
@@ -721,7 +827,7 @@ export default function Transactions() {
                             }}
                             className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#E1E0FF]/40 hover:text-[#4648D4]"
                             title="Editar movimiento"
-                            aria-label={`Editar ${transaction.description ?? transaction.category.name}`}
+                            aria-label={`Editar ${transactionLabel(transaction)}`}
                           >
                             <Pencil size={16} />
                           </button>
@@ -733,7 +839,7 @@ export default function Transactions() {
                             }}
                             className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
                             title="Eliminar movimiento"
-                            aria-label={`Eliminar ${transaction.description ?? transaction.category.name}`}
+                            aria-label={`Eliminar ${transactionLabel(transaction)}`}
                           >
                             <Trash2 size={16} />
                           </button>
@@ -750,21 +856,27 @@ export default function Transactions() {
                 {page.items.map((transaction) => (
                   <div key={transaction.id} className="flex items-start justify-between gap-3 py-3">
                     <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                      <CategoryIcon
-                        iconKey={transaction.category.icon_key}
-                        color={transaction.category.color}
-                        size="sm"
-                      />
+                      {transaction.category !== null ? (
+                        <CategoryIcon
+                          iconKey={transaction.category.icon_key}
+                          color={transaction.category.color}
+                          size="sm"
+                        />
+                      ) : (
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E1E0FF] text-[#4648D4]">
+                          <ArrowLeftRight size={15} aria-hidden="true" />
+                        </span>
+                      )}
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-[#171B26]">
-                          {transaction.category.name}
+                          {transaction.category?.name ?? 'Transferencia'}
                         </p>
                         {transaction.description !== null && (
                           <p className="mt-0.5 truncate text-sm text-[#171B26]">
                             {transaction.description}
                           </p>
                         )}
-                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
                           <span className="text-xs tabular-nums text-[#464554]">
                             {formatTransactionDate(transaction.transaction_date)}
                           </span>
@@ -772,6 +884,17 @@ export default function Transactions() {
                             name={transaction.account.name}
                             iconKey={transaction.account.icon_key}
                           />
+                          {transaction.destination_account !== null && (
+                            <>
+                              <span aria-hidden="true" className="text-xs text-[#464554]">
+                                →
+                              </span>
+                              <AccountBadge
+                                name={transaction.destination_account.name}
+                                iconKey={transaction.destination_account.icon_key}
+                              />
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -783,7 +906,9 @@ export default function Transactions() {
                       >
                         {hidden
                           ? `$ ${MASKED_AMOUNT}`
-                          : `${transaction.type === 'income' ? '+' : '-'} $ ${formatARS(transaction.amount)}`}
+                          : transaction.type === 'transfer'
+                            ? `$ ${formatARS(transaction.amount)}`
+                            : `${transaction.type === 'income' ? '+' : '-'} $ ${formatARS(transaction.amount)}`}
                       </p>
                       <div className="flex gap-1">
                         <button
@@ -795,7 +920,7 @@ export default function Transactions() {
                           }}
                           className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#E1E0FF]/40 hover:text-[#4648D4]"
                           title="Editar movimiento"
-                          aria-label={`Editar ${transaction.description ?? transaction.category.name}`}
+                          aria-label={`Editar ${transactionLabel(transaction)}`}
                         >
                           <Pencil size={16} />
                         </button>
@@ -807,7 +932,7 @@ export default function Transactions() {
                           }}
                           className="flex h-11 w-11 items-center justify-center rounded-lg p-1.5 md:h-auto md:w-auto text-[#464554] hover:bg-[#FFDAD6]/40 hover:text-[#BA1A1A]"
                           title="Eliminar movimiento"
-                          aria-label={`Eliminar ${transaction.description ?? transaction.category.name}`}
+                          aria-label={`Eliminar ${transactionLabel(transaction)}`}
                         >
                           <Trash2 size={16} />
                         </button>
@@ -897,7 +1022,8 @@ export default function Transactions() {
                   amount: editing.amount.toFixed(2),
                   transaction_date: editing.transaction_date,
                   account_id: editing.account.id,
-                  category_id: editing.category.id,
+                  category_id: editing.category?.id ?? null,
+                  destination_account_id: editing.destination_account?.id ?? null,
                   description: editing.description,
                 }
               : {
@@ -907,6 +1033,7 @@ export default function Transactions() {
                   account_id: (accounts ?? [])[0]?.id ?? '',
                   category_id: (categories ?? []).find((category) => category.type === 'expense')
                     ?.id ?? '',
+                  destination_account_id: null,
                   description: null,
                 }
           }
@@ -918,8 +1045,7 @@ export default function Transactions() {
       {deleting !== null && (
         <Modal title="Eliminar movimiento" onClose={closeDelete}>
           <p className="text-sm text-[#464554]">
-            ¿Eliminar el movimiento{' '}
-            <strong>{deleting.description ?? deleting.category.name}</strong> del{' '}
+            ¿Eliminar el movimiento <strong>{transactionLabel(deleting)}</strong> del{' '}
             {formatTransactionDate(deleting.transaction_date)}? Esta acción no se puede deshacer.
           </p>
           <div className="mt-3">

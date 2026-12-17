@@ -692,3 +692,66 @@ async def test_variation_negative_previous_savings_keeps_correct_sign(
     jan = await _kpis(client, token, "2027-01")
     assert jan["savings"] == "-300.00"
     assert jan["savings_variation"] == -50.0
+
+
+async def test_transfers_do_not_distort_kpis_evolution_or_distribution(
+    client: httpx.AsyncClient,
+) -> None:
+    token, _ = await _register(client, "ana@example.com")
+    origin = await _create_account(client, token, name="Galicia", initial_balance="1000.00")
+    dest = await _create_account(client, token, name="MP", initial_balance="500.00")
+    income_id = await _category_id(client, token, "Sueldo")
+    expense_id = await _category_id(client, token, "Alimentación")
+
+    await _insert_movement(
+        client,
+        token,
+        account_id=origin,
+        category_id=income_id,
+        movement_type="income",
+        amount="2000.00",
+        transaction_date="2026-12-05",
+    )
+    await _insert_movement(
+        client,
+        token,
+        account_id=origin,
+        category_id=expense_id,
+        movement_type="expense",
+        amount="400.00",
+        transaction_date="2026-12-06",
+    )
+
+    transfer = await client.post(
+        "/api/transactions",
+        headers=_auth(token),
+        json={
+            "type": "transfer",
+            "amount": "900.00",
+            "transaction_date": "2026-12-10",
+            "account_id": origin,
+            "destination_account_id": dest,
+            "description": "Pase interno",
+        },
+    )
+    assert transfer.status_code == 201
+
+    kpis = await _kpis(client, token, "2026-12")
+    assert kpis["income"] == "2000.00"
+    assert kpis["expense"] == "400.00"
+    assert kpis["savings"] == "1600.00"
+    # Total balance = 1000 + 500 + 2000 - 400 = 3100.00 (invariant under transfer).
+    assert kpis["balance_total"] == "3100.00"
+
+    evo = await _evolution(client, token, "2026-12")
+    dec = evo["series"][-1]
+    assert dec == {"month": "2026-12", "income": "2000.00", "expense": "400.00"}
+
+    dist_res = await client.get(
+        "/api/dashboard/expenses-by-category",
+        params={"month": "2026-12"},
+        headers=_auth(token),
+    )
+    assert dist_res.status_code == 200
+    assert len(dist_res.json()["items"]) == 1
+    assert dist_res.json()["items"][0]["amount"] == "400.00"

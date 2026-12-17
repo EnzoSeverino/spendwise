@@ -8,6 +8,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.db import get_session
 from app.core.errors import (
@@ -17,8 +18,13 @@ from app.core.errors import (
     date_range_invalid,
     transaction_account_inactive,
     transaction_category_inactive,
+    transaction_category_required,
+    transaction_destination_forbidden,
     transaction_not_found,
     transaction_type_mismatch,
+    transfer_category_forbidden,
+    transfer_destination_required,
+    transfer_same_account,
 )
 from app.core.security import get_current_user
 from app.models.account import Account
@@ -58,10 +64,39 @@ async def _resolve_references(
     user: User,
     *,
     account_id: uuid.UUID,
-    category_id: uuid.UUID,
+    category_id: uuid.UUID | None,
+    destination_account_id: uuid.UUID | None,
     transaction_type: str,
-) -> tuple[Account, Category]:
-    """BR-16 in design D3's fixed order: owned (404) -> active (422) -> type (422)."""
+) -> tuple[Account, Category | None, Account | None]:
+    """Validate ownership, active state, and type-specific references (BR-16)."""
+    if transaction_type == "transfer":
+        if category_id is not None:
+            raise transfer_category_forbidden()
+        if destination_account_id is None:
+            raise transfer_destination_required()
+        if destination_account_id == account_id:
+            raise transfer_same_account()
+        account = await session.scalar(
+            select(Account).where(Account.id == account_id, Account.user_id == user.id)
+        )
+        if account is None:
+            raise account_not_found()
+        dest_account = await session.scalar(
+            select(Account).where(
+                Account.id == destination_account_id, Account.user_id == user.id
+            )
+        )
+        if dest_account is None:
+            raise account_not_found()
+        if not account.is_active or not dest_account.is_active:
+            raise transaction_account_inactive()
+        return account, None, dest_account
+
+    if destination_account_id is not None:
+        raise transaction_destination_forbidden()
+    if category_id is None:
+        raise transaction_category_required()
+
     account = await session.scalar(
         select(Account).where(Account.id == account_id, Account.user_id == user.id)
     )
@@ -79,10 +114,15 @@ async def _resolve_references(
         raise transaction_category_inactive()
     if category.type != transaction_type:
         raise transaction_type_mismatch()
-    return account, category
+    return account, category, None
 
 
-def _to_out(transaction: Transaction, account: Account, category: Category) -> TransactionOut:
+def _to_out(
+    transaction: Transaction,
+    account: Account,
+    category: Category | None,
+    destination_account: Account | None,
+) -> TransactionOut:
     return TransactionOut(
         id=transaction.id,
         type=transaction.type,
@@ -91,12 +131,25 @@ def _to_out(transaction: Transaction, account: Account, category: Category) -> T
         transaction_date=transaction.transaction_date,
         description=transaction.description,
         account=AccountRef(id=account.id, name=account.name, icon_key=account.icon_key),
-        category=CategoryRef(
-            id=category.id,
-            name=category.name,
-            type=category.type,
-            color=category.color,
-            icon_key=category.icon_key,
+        destination_account=(
+            AccountRef(
+                id=destination_account.id,
+                name=destination_account.name,
+                icon_key=destination_account.icon_key,
+            )
+            if destination_account is not None
+            else None
+        ),
+        category=(
+            CategoryRef(
+                id=category.id,
+                name=category.name,
+                type=category.type,
+                color=category.color,
+                icon_key=category.icon_key,
+            )
+            if category is not None
+            else None
         ),
     )
 
@@ -131,7 +184,10 @@ def _build_transaction_filters(
     if category_id is not None:
         filters.append(Transaction.category_id == category_id)
     if account_id is not None:
-        filters.append(Transaction.account_id == account_id)
+        filters.append(
+            (Transaction.account_id == account_id)
+            | (Transaction.destination_account_id == account_id)
+        )
     if month is not None:
         filters.append(Transaction.transaction_date >= month_start(month))
         filters.append(Transaction.transaction_date < next_month_start(month))
@@ -171,13 +227,17 @@ async def list_transactions(
         search=search,
     )
 
+    DestinationAccount = aliased(Account)
     total = await session.scalar(
         select(func.count()).select_from(Transaction).where(*filters)
     )
     result = await session.execute(
-        select(Transaction, Account, Category)
+        select(Transaction, Account, Category, DestinationAccount)
         .join(Account, Transaction.account_id == Account.id)
-        .join(Category, Transaction.category_id == Category.id)
+        .outerjoin(Category, Transaction.category_id == Category.id)
+        .outerjoin(
+            DestinationAccount, Transaction.destination_account_id == DestinationAccount.id
+        )
         .where(*filters)
         # BR-17: fixed order, no sort parameter.
         .order_by(Transaction.transaction_date.desc(), Transaction.created_at.desc())
@@ -185,7 +245,8 @@ async def list_transactions(
         .offset((page - 1) * page_size)
     )
     items = [
-        _to_out(transaction, account, category) for transaction, account, category in result
+        _to_out(transaction, account, category, dest_account)
+        for transaction, account, category, dest_account in result
     ]
     return TransactionPageOut(items=items, total=total or 0, page=page, page_size=page_size)
 
@@ -212,10 +273,14 @@ async def export_transactions(
         date_to=date_to,
         search=search,
     )
+    DestinationAccount = aliased(Account)
     result = await session.execute(
-        select(Transaction, Account, Category)
+        select(Transaction, Account, Category, DestinationAccount)
         .join(Account, Transaction.account_id == Account.id)
-        .join(Category, Transaction.category_id == Category.id)
+        .outerjoin(Category, Transaction.category_id == Category.id)
+        .outerjoin(
+            DestinationAccount, Transaction.destination_account_id == DestinationAccount.id
+        )
         .where(*filters)
         .order_by(Transaction.transaction_date.desc(), Transaction.created_at.desc())
     )
@@ -224,13 +289,26 @@ async def export_transactions(
     buffer.write("\ufeff")
     writer = csv.writer(buffer, lineterminator="\r\n")
     writer.writerow(["Fecha", "Tipo", "Categoría", "Cuenta", "Descripción", "Monto", "Moneda"])
-    for transaction, account, category in result:
+    for transaction, account, category, dest_account in result:
+        type_label = (
+            "Transferencia"
+            if transaction.type == "transfer"
+            else "Ingreso"
+            if transaction.type == "income"
+            else "Gasto"
+        )
+        category_label = "Transferencia" if category is None else category.name
+        account_label = (
+            f"{account.name} → {dest_account.name}"
+            if dest_account is not None
+            else account.name
+        )
         writer.writerow(
             [
                 transaction.transaction_date.isoformat(),
-                "Ingreso" if transaction.type == "income" else "Gasto",
-                _csv_cell(category.name),
-                _csv_cell(account.name),
+                type_label,
+                _csv_cell(category_label),
+                _csv_cell(account_label),
                 _csv_cell(transaction.description or ""),
                 f"{transaction.amount:.2f}",
                 transaction.currency,
@@ -250,17 +328,19 @@ async def create_transaction(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> TransactionOut:
-    account, category = await _resolve_references(
+    account, category, dest_account = await _resolve_references(
         session,
         user,
         account_id=payload.account_id,
         category_id=payload.category_id,
+        destination_account_id=payload.destination_account_id,
         transaction_type=payload.type,
     )
     transaction = Transaction(
         user_id=user.id,
         account_id=account.id,
-        category_id=category.id,
+        category_id=category.id if category is not None else None,
+        destination_account_id=dest_account.id if dest_account is not None else None,
         type=payload.type,
         amount=payload.amount,
         transaction_date=payload.transaction_date,
@@ -269,7 +349,7 @@ async def create_transaction(
     session.add(transaction)
     await session.commit()
     await session.refresh(transaction)
-    return _to_out(transaction, account, category)
+    return _to_out(transaction, account, category, dest_account)
 
 
 @router.put("/{transaction_id}", response_model=TransactionOut)
@@ -282,22 +362,24 @@ async def update_transaction(
     transaction = await _get_owned_transaction(session, user, transaction_id)
     # D4: full replacement; revalidate everything before touching the row so a
     # rejected update leaves the transaction unchanged.
-    account, category = await _resolve_references(
+    account, category, dest_account = await _resolve_references(
         session,
         user,
         account_id=payload.account_id,
         category_id=payload.category_id,
+        destination_account_id=payload.destination_account_id,
         transaction_type=payload.type,
     )
     transaction.type = payload.type
     transaction.amount = payload.amount
     transaction.transaction_date = payload.transaction_date
     transaction.account_id = account.id
-    transaction.category_id = category.id
+    transaction.category_id = category.id if category is not None else None
+    transaction.destination_account_id = dest_account.id if dest_account is not None else None
     transaction.description = payload.description
     await session.commit()
     await session.refresh(transaction)
-    return _to_out(transaction, account, category)
+    return _to_out(transaction, account, category, dest_account)
 
 
 @router.delete("/{transaction_id}", status_code=status.HTTP_204_NO_CONTENT)

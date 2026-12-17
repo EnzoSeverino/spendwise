@@ -7,17 +7,18 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 from app.schemas.category import CategoryType
 
-TransactionType = Literal["income", "expense"]
+TransactionType = Literal["income", "expense", "transfer"]
 
 
 class TransactionIn(BaseModel):
-    """Creation payload: type, strictly positive ARS amount, date, and validated refs."""
+    """Creation payload: type, positive ARS amount, date, and validated refs."""
 
     type: TransactionType
     amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
     transaction_date: date
     account_id: UUID
-    category_id: UUID
+    category_id: UUID | None = None
+    destination_account_id: UUID | None = None
     description: str | None = Field(default=None, max_length=140)
 
 
@@ -55,7 +56,8 @@ class TransactionOut(BaseModel):
     transaction_date: date
     description: str | None
     account: AccountRef
-    category: CategoryRef
+    destination_account: AccountRef | None = None
+    category: CategoryRef | None = None
 
     @field_serializer("amount")
     def serialize_amount(self, value: Decimal) -> str:

@@ -4,7 +4,7 @@ import { BUDGETS_KEY } from './budgets'
 import { apiFetch, apiFetchBlob } from './client'
 import type { CategoryType } from './categories'
 
-export type TransactionType = 'income' | 'expense'
+export type TransactionType = 'income' | 'expense' | 'transfer'
 
 /** JSON shape of the API: amounts are two-decimal strings (design D2). */
 interface TransactionPayload {
@@ -15,7 +15,8 @@ interface TransactionPayload {
   transaction_date: string
   description: string | null
   account: { id: string; name: string; icon_key: string }
-  category: { id: string; name: string; type: CategoryType; color: string; icon_key: string }
+  destination_account: { id: string; name: string; icon_key: string } | null
+  category: { id: string; name: string; type: CategoryType; color: string; icon_key: string } | null
 }
 
 /**
@@ -31,7 +32,8 @@ export interface Transaction {
   transaction_date: string
   description: string | null
   account: { id: string; name: string; icon_key: string }
-  category: { id: string; name: string; type: CategoryType; color: string; icon_key: string }
+  destination_account: { id: string; name: string; icon_key: string } | null
+  category: { id: string; name: string; type: CategoryType; color: string; icon_key: string } | null
 }
 
 /** Payload-shaped creation/update body: the API wants strings (design D10). */
@@ -40,7 +42,8 @@ export interface TransactionInput {
   amount: string
   transaction_date: string
   account_id: string
-  category_id: string
+  category_id: string | null
+  destination_account_id: string | null
   description: string | null
 }
 
