@@ -5,7 +5,7 @@ import pytest
 import pytest_asyncio
 
 from app.main import create_app
-from app.routers import health
+from app.presentation.routers import health
 
 
 @pytest_asyncio.fixture()

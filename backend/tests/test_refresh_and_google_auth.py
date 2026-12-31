@@ -4,8 +4,8 @@ import httpx
 import pytest
 
 from app.core.config import settings
-from app.services import google_oauth as google_oauth_service
-from app.services.refresh_tokens import REFRESH_COOKIE_NAME
+from app.infrastructure.external import google_oauth as google_oauth_service
+from app.presentation.cookies import REFRESH_COOKIE_NAME
 
 
 async def test_refresh_token_rotation_reuse_detection_and_logout(

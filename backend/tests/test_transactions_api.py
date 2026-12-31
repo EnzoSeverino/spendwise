@@ -14,9 +14,9 @@ from decimal import Decimal
 import httpx
 from sqlalchemy import text
 
-from app.core.catalogs import DEMO_TRANSACTIONS
-from app.core.db import SessionLocal, engine
-from app.services.balances import current_balances
+from app.application.balances import current_balances
+from app.domain.catalogs import DEMO_TRANSACTIONS
+from app.infrastructure.db.session import SessionLocal, engine
 
 
 async def _register(client: httpx.AsyncClient, email: str) -> tuple[str, str]:

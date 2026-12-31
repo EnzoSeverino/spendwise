@@ -1,0 +1,67 @@
+import {
+  Baby,
+  Banknote,
+  BookOpen,
+  Briefcase,
+  Bus,
+  Car,
+  Coffee,
+  Dumbbell,
+  Fuel,
+  Gamepad2,
+  Gift,
+  GraduationCap,
+  HeartPulse,
+  Home,
+  MoreHorizontal,
+  Music,
+  PawPrint,
+  PiggyBank,
+  Plane,
+  PlusCircle,
+  RefreshCw,
+  Shirt,
+  ShoppingBag,
+  Ticket,
+  Train,
+  Utensils,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react'
+
+/**
+ * icon_key → Lucide component for the category catalog. The backend's
+ * `CATEGORY_ICON_KEYS` stays the single validation authority; this map only
+ * knows how to render keys.
+ */
+export const CATEGORY_ICONS: Record<string, LucideIcon> = {
+  utensils: Utensils,
+  car: Car,
+  home: Home,
+  shopping_bag: ShoppingBag,
+  ticket: Ticket,
+  refresh_cw: RefreshCw,
+  heart_pulse: HeartPulse,
+  more_horizontal: MoreHorizontal,
+  banknote: Banknote,
+  briefcase: Briefcase,
+  plus_circle: PlusCircle,
+  coffee: Coffee,
+  plane: Plane,
+  graduation_cap: GraduationCap,
+  dumbbell: Dumbbell,
+  gift: Gift,
+  piggy_bank: PiggyBank,
+  wrench: Wrench,
+  bus: Bus,
+  train: Train,
+  paw_print: PawPrint,
+  baby: Baby,
+  shirt: Shirt,
+  fuel: Fuel,
+  gamepad_2: Gamepad2,
+  music: Music,
+  book_open: BookOpen,
+}
+
+export const CATEGORY_ICON_KEYS: string[] = Object.keys(CATEGORY_ICONS)

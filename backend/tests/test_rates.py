@@ -2,8 +2,8 @@
 
 import pytest
 
-from app.core.errors import AppError
-from app.services import rates as rates_service
+from app.domain.errors import AppError
+from app.infrastructure.external import rates_client as rates_service
 
 SAMPLE_DOLARAPI_PAYLOAD = [
     {

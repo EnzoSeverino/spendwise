@@ -8,9 +8,10 @@ from fastapi.responses import JSONResponse
 
 from app.core import security
 from app.core.config import settings
-from app.core.db import engine
-from app.core.errors import demo_read_only, error_envelope, register_error_handlers
-from app.routers import (
+from app.domain.errors import demo_read_only
+from app.infrastructure.db.session import engine
+from app.presentation.error_handlers import error_envelope, register_error_handlers
+from app.presentation.routers import (
     accounts,
     auth,
     budgets,
@@ -24,7 +25,6 @@ from app.routers import (
 )
 
 MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
-
 
 PUBLIC_AUTH_PATHS = {
     "/api/auth/login",
@@ -69,11 +69,6 @@ def create_app() -> FastAPI:
     async def demo_read_only_guard(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        """BR-07: demo tokens cannot mutate data outside the auth endpoints.
-
-        GET/HEAD/OPTIONS and non-/api paths pass through untouched; token
-        decode failures pass on so `get_current_user` owns the 401.
-        """
         if request.method in MUTATING_METHODS and _is_api_path(request.url.path):
             if not _is_public_auth_path(request.url.path):
                 token = _bearer_token(request)

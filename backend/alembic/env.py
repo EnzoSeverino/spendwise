@@ -6,9 +6,9 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
-from app import models  # noqa: F401  (imports every model so Base.metadata knows them)
 from app.core.config import settings
-from app.models import Base
+from app.infrastructure.db import models  # noqa: F401  (imports every model so Base.metadata knows them)
+from app.infrastructure.db.models import Base
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

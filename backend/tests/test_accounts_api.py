@@ -7,7 +7,7 @@ in ``tests/conftest.py``.
 import httpx
 from sqlalchemy import text
 
-from app.core.db import engine
+from app.infrastructure.db.session import engine
 
 
 async def _register(client: httpx.AsyncClient, email: str) -> tuple[str, str]:

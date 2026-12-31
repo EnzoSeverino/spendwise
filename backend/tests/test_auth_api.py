@@ -9,8 +9,8 @@ from decimal import Decimal
 import httpx
 from sqlalchemy import text
 
-from app.core.db import engine
-from app.services.demo_seed import DEMO_EMAIL, DEMO_FULL_NAME
+from app.application.demo_seed import DEMO_EMAIL, DEMO_FULL_NAME
+from app.infrastructure.db.session import engine
 
 
 async def register_user(

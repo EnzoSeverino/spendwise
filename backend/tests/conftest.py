@@ -19,7 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from alembic import command
 from app.core import security
 from app.core.config import settings
-from app.core.db import engine
+from app.infrastructure.db.session import engine
 from app.main import create_app
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]

@@ -2,7 +2,7 @@
 
 import httpx
 
-from app.services.goals import argentina_today
+from app.domain.dates import argentina_today
 
 
 async def _register(client: httpx.AsyncClient, email: str) -> str:
